@@ -24,6 +24,17 @@ class BackupTest {
         extraIncomes = listOf(ExtraIncome("i1", 1_000_000, "2026-12-15", "Prima")),
     )
 
+    @Test fun incluyeInversionesYLeeCopiasDelFormato1() {
+        val inv = Investment("c1", "Cajita Nu", "Nu", InvestmentType.CAJITA, 500_000, 0.0925, "2026-12-01")
+        val mov = InvestmentMovement("m1", InvestmentMovementKind.APERTURA, null, "c1", 500_000, "2026-12-01")
+        val b = sample().copy(investments = listOf(inv), investmentMovements = listOf(mov))
+        assertEquals(b, BackupCodec.decode(BackupCodec.encode(b)))
+        assertEquals("3 gastos, 3 deudas, 5 categorías, 1 ingreso extra, 1 inversión", BackupCodec.summary(b))
+        // Una copia del formato 1 (sin inversiones) se sigue pudiendo importar.
+        val v1 = BackupCodec.encode(sample().copy(formatVersion = 1))
+        assertTrue(BackupCodec.decode(v1).investments.isEmpty())
+    }
+
     @Test fun idaYVueltaSinPerderDatos() {
         val original = sample()
         val text = BackupCodec.encode(original)

@@ -8,6 +8,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -33,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import co.freno.app.ui.home.HomeScreen
+import co.freno.app.ui.investments.InvestmentsScreen
 import co.freno.app.ui.movements.MovementsScreen
 import co.freno.app.ui.settings.SettingsScreen
 import co.freno.app.ui.spend.SpendSheet
@@ -46,6 +48,7 @@ import java.time.ZonedDateTime
 private enum class Tab(val label: String, val icon: ImageVector) {
     INICIO("Inicio", Icons.Filled.Home),
     MOVIMIENTOS("Movimientos", Icons.AutoMirrored.Filled.List),
+    INVERSIONES("Inversiones", Icons.Filled.Star),
     AJUSTES("Ajustes", Icons.Filled.Settings),
 }
 
@@ -83,7 +86,7 @@ fun FrenoRoot(state: AppUiState?, actions: FrenoActions, backup: BackupUiState, 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
-            if (state != null && tab != Tab.AJUSTES) {
+            if (state != null && (tab == Tab.INICIO || tab == Tab.MOVIMIENTOS)) {
                 ExtendedFloatingActionButton(onClick = { showSpend = true }, modifier = Modifier.height(64.dp)) {
                     Text("Quiero gastar", style = MaterialTheme.typography.titleMedium)
                 }
@@ -120,6 +123,7 @@ fun FrenoRoot(state: AppUiState?, actions: FrenoActions, backup: BackupUiState, 
                     ready,
                     onOpenMovements = { tab = Tab.MOVIMIENTOS },
                     onOpenSettings = { tab = Tab.AJUSTES },
+                    onOpenInvestments = { tab = Tab.INVERSIONES },
                     modifier = modifier,
                 )
             }
@@ -136,6 +140,16 @@ fun FrenoRoot(state: AppUiState?, actions: FrenoActions, backup: BackupUiState, 
                     actions.resolvePaused(e, buy)
                     say(if (buy) "Compra registrada" else "Bien hecho: no gastaste ${Money.format(e.amount)}")
                 },
+                modifier = modifier,
+            )
+            Tab.INVERSIONES -> InvestmentsScreen(
+                state = state,
+                onSave = { actions.saveInvestment(it); say(if (it.archived) "${it.name} eliminada" else "${it.name} guardada") },
+                onTransfer = { from, to, amount, note ->
+                    actions.transfer(from, to, amount, note)
+                    say("Movidos ${Money.format(amount)}: ${state.investmentName(from)} → ${state.investmentName(to)}")
+                },
+                onYield = { id, amount -> actions.addInvestmentYield(id, amount); say("Rendimiento de ${Money.format(amount)} anotado") },
                 modifier = modifier,
             )
             Tab.AJUSTES -> SettingsScreen(

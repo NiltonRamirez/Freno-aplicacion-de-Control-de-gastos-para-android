@@ -14,6 +14,7 @@ import co.freno.core.Backup
 import co.freno.core.BackupCodec
 import co.freno.core.Category
 import co.freno.core.InvalidBackupException
+import co.freno.core.Investment
 import co.freno.core.todayInBogota
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -108,6 +109,12 @@ class FrenoViewModel(private val app: Application, private val repo: FrenoReposi
     override fun updateSettings(settings: UserSettings) = io { repo.updateSettings(settings) }
     override fun saveCategory(category: Category) = io { repo.saveCategory(category) }
     override fun saveDebt(debt: Debt) = io { repo.saveDebt(debt) }
+    override fun saveInvestment(investment: Investment) = io { repo.saveInvestment(investment) }
+    override fun transfer(fromId: String?, toId: String?, amount: Long, note: String?) = io {
+        val result = runCatching { repo.transfer(fromId, toId, amount, note) }
+        result.exceptionOrNull()?.let { e -> _backup.update { it.copy(notice = e.message ?: "No se pudo mover el saldo.") } }
+    }
+    override fun addInvestmentYield(investmentId: String, amount: Long) = io { repo.addYield(investmentId, amount) }
 
     companion object {
         val Factory: ViewModelProvider.Factory = viewModelFactory {

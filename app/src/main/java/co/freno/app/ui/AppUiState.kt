@@ -8,6 +8,10 @@ import co.freno.core.ExpenseStatus
 import co.freno.core.ExtraIncome
 import co.freno.core.Goal
 import co.freno.core.ImpactContext
+import co.freno.core.Investment
+import co.freno.core.InvestmentCalculator
+import co.freno.core.InvestmentMovement
+import co.freno.core.InvestmentSummary
 import co.freno.core.MonthBudget
 import co.freno.core.PaymentMethod
 import java.time.LocalDate
@@ -31,6 +35,9 @@ data class AppUiState(
     val pausedExpenses: List<Expense>,
     /** Ingresos extra de este mes. */
     val extraIncomes: List<ExtraIncome>,
+    val investments: List<Investment> = emptyList(),
+    /** Movimientos de inversión de este mes. */
+    val investmentMovements: List<InvestmentMovement> = emptyList(),
     /** Última copia de seguridad exportada, o null si nunca se ha hecho. */
     val lastBackupDate: LocalDate? = null,
     val budget: MonthBudget,
@@ -47,6 +54,13 @@ data class AppUiState(
     /** Gastos que dijiste "No lo compro" o "Ya no" este mes. */
     val avoidedThisMonth: Long
         get() = monthExpenses.filter { it.status == ExpenseStatus.DESCARTADO }.sumOf { it.amount }
+
+    val activeInvestments: List<Investment> get() = investments.filterNot { it.archived }
+    val investmentSummary: InvestmentSummary get() = InvestmentCalculator.summary(investments, debts, today)
+    val maturingSoon: List<Investment> get() = InvestmentCalculator.maturingSoon(investments, today)
+
+    fun investmentName(id: String?): String =
+        if (id == null) "Tu cuenta" else investments.firstOrNull { it.id == id }?.name ?: "Inversión"
 
     fun category(id: String): Category? = categories.firstOrNull { it.id == id }
 
@@ -84,6 +98,11 @@ interface FrenoActions {
     fun saveCategory(category: Category)
     /** Crea (id vacío) o actualiza una deuda. Eliminar = guardarla con archived = true. */
     fun saveDebt(debt: Debt)
+    /** Crea (id vacío) o actualiza una inversión. Eliminar = guardarla con archived = true. */
+    fun saveInvestment(investment: Investment)
+    /** Mueve saldo; un id null es "tu cuenta". */
+    fun transfer(fromId: String?, toId: String?, amount: Long, note: String?)
+    fun addInvestmentYield(investmentId: String, amount: Long)
 }
 
 /** Estado de la copia de seguridad que muestra la interfaz. */

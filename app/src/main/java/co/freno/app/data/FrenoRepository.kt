@@ -12,6 +12,10 @@ import co.freno.core.Debt
 import co.freno.core.Expense
 import co.freno.core.ExpenseStatus
 import co.freno.core.ExtraIncome
+import co.freno.core.Investment
+import co.freno.core.InvestmentCalculator
+import co.freno.core.InvestmentMovement
+import co.freno.core.InvestmentMovementKind
 import co.freno.core.PaymentMethod
 import co.freno.core.Seed
 import co.freno.core.todayInBogota
@@ -68,6 +72,7 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
         val categories: List<Category>,
         val debts: List<Debt>,
         val goals: List<co.freno.core.Goal>,
+        val investments: List<Investment>,
     )
 
     /** Estado completo de la interfaz, recalculado cada vez que cambia algún dato. */
@@ -79,15 +84,23 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
             db.categoryDao().observeAll(),
             db.debtDao().observeAll(),
             db.goalDao().observeAll(),
-        ) { settings, categories, debts, goals ->
-            Config(settings, categories.map { it.toDomain() }, debts.map { it.toDomain() }, goals.map { it.toDomain() })
+            db.investmentDao().observeAll(),
+        ) { settings, categories, debts, goals, investments ->
+            Config(
+                settings,
+                categories.map { it.toDomain() },
+                debts.map { it.toDomain() },
+                goals.map { it.toDomain() },
+                investments.map { it.toDomain() },
+            )
         }
         combine(
             config,
             db.expenseDao().observeMonthAndPaused(monthPrefix),
             db.extraIncomeDao().observeMonth(monthPrefix),
             lastBackup,
-        ) { c, expenseRows, incomeRows, backupDate ->
+            db.investmentDao().observeMovementsMonth(monthPrefix),
+        ) { c, expenseRows, incomeRows, backupDate, movementRows ->
             val all = expenseRows.map { it.toDomain() }
             val monthExpenses = all.filter { it.date.startsWith(monthPrefix) }
             val incomes = incomeRows.map { it.toDomain() }
@@ -100,6 +113,8 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
                 monthExpenses = monthExpenses,
                 pausedExpenses = all.filter { it.status == ExpenseStatus.PAUSADO }.sortedBy { it.pausedUntil },
                 extraIncomes = incomes,
+                investments = c.investments,
+                investmentMovements = movementRows.map { it.toDomain() },
                 lastBackupDate = backupDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
                 budget = BudgetCalculator.compute(
                     income = c.settings.monthlyIncome,
@@ -175,6 +190,8 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
             goalContributions = db.goalDao().getAllContributions().map { it.toDomain() },
             expenses = db.expenseDao().getAll().map { it.toDomain() },
             extraIncomes = db.extraIncomeDao().getAll().map { it.toDomain() },
+            investments = db.investmentDao().getAll().map { it.toDomain() },
+            investmentMovements = db.investmentDao().getAllMovements().map { it.toDomain() },
         )
     }
 
@@ -189,6 +206,8 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
         db.withTransaction {
             db.expenseDao().deleteAll()
             db.extraIncomeDao().deleteAll()
+            db.investmentDao().deleteAllMovements()
+            db.investmentDao().deleteAll()
             db.debtDao().deleteAllPayments()
             db.goalDao().deleteAllContributions()
             db.debtDao().deleteAll()
@@ -204,6 +223,63 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
             db.goalDao().insertContributions(b.goalContributions.map(GoalContributionEntity::from))
             db.expenseDao().insertAll(b.expenses.map(ExpenseEntity::from))
             db.extraIncomeDao().insertAll(b.extraIncomes.map(ExtraIncomeEntity::from))
+            db.investmentDao().upsertAll(b.investments.map(InvestmentEntity::from))
+            db.investmentDao().insertMovements(b.investmentMovements.map(InvestmentMovementEntity::from))
+        }
+    }
+
+    /**
+     * Crea (id vacío) o actualiza una inversión. Al crearla se anota la apertura como un movimiento
+     * desde tu cuenta, que no cuenta como gasto.
+     */
+    suspend fun saveInvestment(inv: Investment) {
+        db.withTransaction {
+            if (inv.id.isEmpty()) {
+                val created = inv.copy(id = newId())
+                db.investmentDao().upsert(InvestmentEntity.from(created))
+                if (created.balance > 0) {
+                    db.investmentDao().insertMovement(
+                        InvestmentMovementEntity.from(
+                            InvestmentMovement(
+                                newId(), InvestmentMovementKind.APERTURA, null, created.id, created.balance,
+                                todayInBogota().toString(),
+                            ),
+                        ),
+                    )
+                }
+            } else {
+                db.investmentDao().upsert(InvestmentEntity.from(inv))
+            }
+        }
+    }
+
+    /** Mueve saldo entre tu cuenta (id null), cajitas y CDT. Valida igual que la pantalla. */
+    suspend fun transfer(fromId: String?, toId: String?, amount: Long, note: String?) {
+        db.withTransaction {
+            val from = fromId?.let { db.investmentDao().get(it)?.toDomain() }
+            val to = toId?.let { db.investmentDao().get(it)?.toDomain() }
+            val error = InvestmentCalculator.validateTransfer(from, to, amount, todayInBogota())
+            require(error == null) { error.orEmpty() }
+            from?.let { db.investmentDao().upsert(InvestmentEntity.from(it.copy(balance = it.balance - amount))) }
+            to?.let { db.investmentDao().upsert(InvestmentEntity.from(it.copy(balance = it.balance + amount))) }
+            db.investmentDao().insertMovement(
+                InvestmentMovementEntity.from(
+                    InvestmentMovement(newId(), InvestmentMovementKind.TRANSFERENCIA, fromId, toId, amount, todayInBogota().toString(), note),
+                ),
+            )
+        }
+    }
+
+    /** Anota el rendimiento que pagó una cajita (se suma a su saldo). */
+    suspend fun addYield(investmentId: String, amount: Long) {
+        db.withTransaction {
+            val inv = db.investmentDao().get(investmentId)?.toDomain() ?: return@withTransaction
+            db.investmentDao().upsert(InvestmentEntity.from(inv.copy(balance = inv.balance + amount)))
+            db.investmentDao().insertMovement(
+                InvestmentMovementEntity.from(
+                    InvestmentMovement(newId(), InvestmentMovementKind.RENDIMIENTO, null, investmentId, amount, todayInBogota().toString()),
+                ),
+            )
         }
     }
 

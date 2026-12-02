@@ -21,8 +21,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         GoalContributionEntity::class,
         ExpenseEntity::class,
         ExtraIncomeEntity::class,
+        InvestmentEntity::class,
+        InvestmentMovementEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class FrenoDatabase : RoomDatabase() {
@@ -32,6 +34,7 @@ abstract class FrenoDatabase : RoomDatabase() {
     abstract fun goalDao(): GoalDao
     abstract fun expenseDao(): ExpenseDao
     abstract fun extraIncomeDao(): ExtraIncomeDao
+    abstract fun investmentDao(): InvestmentDao
 
     companion object {
         /** v2: tabla de ingresos extra. */
@@ -52,9 +55,28 @@ abstract class FrenoDatabase : RoomDatabase() {
             }
         }
 
+        /** v4: inversiones (cajitas y CDT) y sus movimientos de saldo. Solo crea tablas nuevas. */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `investments` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, " +
+                        "`institution` TEXT, `type` TEXT NOT NULL, `balance` INTEGER NOT NULL, `rateEA` REAL, " +
+                        "`startDate` TEXT NOT NULL, `maturityDate` TEXT, `archived` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `investment_movements` (`id` TEXT NOT NULL, `kind` TEXT NOT NULL, " +
+                        "`fromId` TEXT, `toId` TEXT, `amount` INTEGER NOT NULL, `date` TEXT NOT NULL, `note` TEXT, " +
+                        "PRIMARY KEY(`id`))",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_investment_movements_date` ON `investment_movements` (`date`)",
+                )
+            }
+        }
+
         fun build(context: Context): FrenoDatabase =
             Room.databaseBuilder(context, FrenoDatabase::class.java, "freno.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .build()
     }
 }
