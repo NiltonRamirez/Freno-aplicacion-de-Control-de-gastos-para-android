@@ -4,14 +4,17 @@ import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import co.freno.core.BackupSettings
 import co.freno.core.Category
 import co.freno.core.CategoryKind
 import co.freno.core.Debt
 import co.freno.core.DebtKind
+import co.freno.core.DebtPayment
 import co.freno.core.Expense
 import co.freno.core.ExpenseStatus
 import co.freno.core.ExtraIncome
 import co.freno.core.Goal
+import co.freno.core.GoalContribution
 import co.freno.core.PaymentMethod
 
 // Tablas de Room (PLAN.md, sección 4). Montos en pesos enteros; fechas ISO en hora de Bogotá.
@@ -28,7 +31,27 @@ data class SettingsEntity(
     val savingsProductTermMonths: Int? = null,
     val onboardingDone: Boolean = false,
     val createdAt: String,
-)
+) {
+    fun toBackup() = BackupSettings(
+        monthlyIncome, payday, hoursWorkedPerMonth, savingsProductName, savingsProductRateEA,
+        savingsProductMinAmount, savingsProductTermMonths, onboardingDone, createdAt,
+    )
+
+    companion object {
+        fun from(s: BackupSettings) = SettingsEntity(
+            id = "main",
+            monthlyIncome = s.monthlyIncome,
+            payday = s.payday,
+            hoursWorkedPerMonth = s.hoursWorkedPerMonth,
+            savingsProductName = s.savingsProductName,
+            savingsProductRateEA = s.savingsProductRateEA,
+            savingsProductMinAmount = s.savingsProductMinAmount,
+            savingsProductTermMonths = s.savingsProductTermMonths,
+            onboardingDone = s.onboardingDone,
+            createdAt = s.createdAt,
+        )
+    }
+}
 
 @Entity(tableName = "categories")
 data class CategoryEntity(
@@ -83,7 +106,13 @@ data class DebtPaymentEntity(
     val amount: Long,
     val date: String,
     val extra: Boolean,
-)
+) {
+    fun toDomain() = DebtPayment(id, debtId, amount, date, extra)
+
+    companion object {
+        fun from(p: DebtPayment) = DebtPaymentEntity(p.id, p.debtId, p.amount, p.date, p.extra)
+    }
+}
 
 @Entity(tableName = "goals")
 data class GoalEntity(
@@ -106,7 +135,13 @@ data class GoalContributionEntity(
     val goalId: String,
     val amount: Long,
     val date: String,
-)
+) {
+    fun toDomain() = GoalContribution(id, goalId, amount, date)
+
+    companion object {
+        fun from(c: GoalContribution) = GoalContributionEntity(c.id, c.goalId, c.amount, c.date)
+    }
+}
 
 @Entity(tableName = "expenses", indices = [Index("date"), Index("status")])
 data class ExpenseEntity(

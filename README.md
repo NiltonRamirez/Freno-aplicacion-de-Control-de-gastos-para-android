@@ -31,9 +31,10 @@ Vitest → JUnit, `date-fns-tz` → `java.time` con `America/Bogota`.
 - **Quiero gastar**: teclado grande, categoría, método (efectivo, débito o cada tarjeta con cuotas) y el freno en vivo con máx. 3 métricas. Botones Pausar 24 h / No lo compro / Confirmar (con "¿Seguro?").
 - **Movimientos**: gastos del mes (toca uno para editar o eliminar), compras en pausa con cuenta regresiva y "¿Todavía lo quieres?", e ingresos extra.
 - **Ajustes**: ingreso y horas de trabajo, gastos fijos y categorías (agregar, editar, quitar) y deudas: agregar tarjetas o créditos, editar saldo, pago, cargos y tasa, y eliminarlas al saldarlas.
+- **Copia de seguridad**: Ajustes → Exportar copia (archivo `freno-backup-AAAA-MM-DD.json`, se puede guardar en Drive) e Importar copia (muestra un resumen y pide confirmación antes de reemplazar). Aviso en el Inicio si pasan más de 14 días sin copia.
 - Base de datos v3 con migraciones desde v1 y v2: al reinstalar no se pierden los datos.
 
 ## Pendiente (Fase 1)
 
-- Rachas con `evaluateDay()`, historial con dona por categoría y exportar/importar copia.
+- Rachas con `evaluateDay()`, historial con dona por categoría.
 - Fase 2: XP, jefes (las compras con tarjeta suben el saldo), insignias y retos.

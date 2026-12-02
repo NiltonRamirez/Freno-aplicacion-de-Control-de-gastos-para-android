@@ -1,10 +1,14 @@
 package co.freno.core
 
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
 // Modelo de dominio de Freno (PLAN.md, sección 4).
 // Todos los montos son pesos colombianos enteros (Long). Nunca se usan decimales para dinero.
 
 enum class CategoryKind { FIJO, VARIABLE }
 
+@Serializable
 data class Category(
     val id: String,
     val name: String,
@@ -16,6 +20,7 @@ data class Category(
 
 enum class DebtKind { TARJETA, CREDITO }
 
+@Serializable
 data class Debt(
     val id: String,
     val name: String,
@@ -33,6 +38,7 @@ data class Debt(
     val archived: Boolean = false,
 )
 
+@Serializable
 data class Goal(
     val id: String,
     val name: String,
@@ -41,14 +47,21 @@ data class Goal(
     val monthlyPlan: Long,
 )
 
+@Serializable
 sealed interface PaymentMethod {
+    @Serializable @SerialName("efectivo")
     data object Efectivo : PaymentMethod
+
+    @Serializable @SerialName("debito")
     data object Debito : PaymentMethod
+
+    @Serializable @SerialName("tarjeta")
     data class Tarjeta(val debtId: String, val installments: Int) : PaymentMethod
 }
 
 enum class ExpenseStatus { CONFIRMADO, PAUSADO, DESCARTADO }
 
+@Serializable
 data class Expense(
     val id: String,
     val amount: Long,
@@ -63,10 +76,28 @@ data class Expense(
 )
 
 /** Ingreso adicional (prima, trabajo extra, venta…) que suma al libre del mes en que llega. */
+@Serializable
 data class ExtraIncome(
     val id: String,
     val amount: Long,
     /** Fecha en que llegó (ISO yyyy-MM-dd, hora de Bogotá). */
     val date: String,
     val note: String? = null,
+)
+
+@Serializable
+data class DebtPayment(
+    val id: String,
+    val debtId: String,
+    val amount: Long,
+    val date: String,
+    val extra: Boolean,
+)
+
+@Serializable
+data class GoalContribution(
+    val id: String,
+    val goalId: String,
+    val amount: Long,
+    val date: String,
 )

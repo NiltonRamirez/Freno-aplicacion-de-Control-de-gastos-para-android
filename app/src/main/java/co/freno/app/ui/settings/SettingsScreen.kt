@@ -25,6 +25,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -41,6 +42,7 @@ import co.freno.app.ui.AppUiState
 import co.freno.app.ui.UserSettings
 import co.freno.app.ui.components.MoneyField
 import co.freno.app.ui.components.SectionTitle
+import co.freno.app.ui.components.formatDay
 import co.freno.app.ui.theme.DeficitRed
 import co.freno.core.Category
 import co.freno.core.CategoryKind
@@ -56,6 +58,8 @@ fun SettingsScreen(
     onSaveSettings: (UserSettings) -> Unit,
     onSaveCategory: (Category) -> Unit,
     onSaveDebt: (Debt) -> Unit,
+    onExport: () -> Unit,
+    onImport: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var editingCategory by remember { mutableStateOf<Category?>(null) }
@@ -68,6 +72,9 @@ fun SettingsScreen(
     ) {
         item { Text("Ajustes", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold) }
         item { Text("Cada cambio recalcula tu presupuesto al instante.", style = MaterialTheme.typography.bodyMedium) }
+
+        item { SectionTitle("Copia de seguridad") }
+        item { BackupCard(state.lastBackupDate, onExport, onImport) }
 
         item { SectionTitle("Ingreso") }
         item { IncomeCard(state.settings, onSaveSettings) }
@@ -144,6 +151,36 @@ fun SettingsScreen(
 }
 
 private val locale = Locale.forLanguageTag("es-CO")
+
+@Composable
+private fun BackupCard(lastBackup: java.time.LocalDate?, onExport: () -> Unit, onImport: () -> Unit) {
+    var confirmImport by remember { mutableStateOf(false) }
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                "Tus datos solo viven en este teléfono. Guarda la copia en Drive o en tu correo para no perderlos.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(
+                if (lastBackup == null) "Última copia: nunca" else "Última copia: ${formatDay(lastBackup.toString())}",
+                style = MaterialTheme.typography.labelLarge,
+            )
+            Button(onClick = onExport, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Exportar copia") }
+            OutlinedButton(onClick = { confirmImport = true }, modifier = Modifier.fillMaxWidth().height(48.dp)) {
+                Text("Importar copia")
+            }
+        }
+    }
+    if (confirmImport) {
+        AlertDialog(
+            onDismissRequest = { confirmImport = false },
+            title = { Text("Importar copia") },
+            text = { Text("Vas a elegir un archivo de copia. Antes de reemplazar nada te mostraré lo que contiene para que confirmes.") },
+            confirmButton = { TextButton(onClick = { confirmImport = false; onImport() }) { Text("Elegir archivo") } },
+            dismissButton = { TextButton(onClick = { confirmImport = false }) { Text("Cancelar") } },
+        )
+    }
+}
 
 /** 0.0215 → "2,15 %". */
 fun formatPercent(rate: Double): String =

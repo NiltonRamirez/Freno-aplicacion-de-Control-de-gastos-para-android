@@ -8,6 +8,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -18,7 +19,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +36,7 @@ import co.freno.app.ui.home.HomeScreen
 import co.freno.app.ui.movements.MovementsScreen
 import co.freno.app.ui.settings.SettingsScreen
 import co.freno.app.ui.spend.SpendSheet
+import co.freno.app.ui.theme.DeficitRed
 import co.freno.core.BOGOTA
 import co.freno.core.ExpenseStatus
 import co.freno.core.Money
@@ -46,13 +50,34 @@ private enum class Tab(val label: String, val icon: ImageVector) {
 }
 
 @Composable
-fun FrenoRoot(state: AppUiState?, actions: FrenoActions) {
+fun FrenoRoot(state: AppUiState?, actions: FrenoActions, backup: BackupUiState, backupActions: BackupActions) {
     var tab by rememberSaveable { mutableStateOf(Tab.INICIO) }
     var showSpend by rememberSaveable { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     fun say(text: String) {
         scope.launch { snackbar.showSnackbar(text) }
+    }
+    LaunchedEffect(backup.notice) {
+        val notice = backup.notice ?: return@LaunchedEffect
+        backupActions.noticeShown()
+        snackbar.showSnackbar(notice)
+    }
+    backup.pendingImportSummary?.let { summary ->
+        AlertDialog(
+            onDismissRequest = backupActions::cancelImport,
+            title = { Text("¿Reemplazar todos tus datos?") },
+            text = {
+                Text(
+                    "La copia del ${backup.pendingImportDate.orEmpty()} tiene $summary.\n\n" +
+                        "Todo lo que tienes ahora en Freno se reemplaza por la copia. Esto no se puede deshacer.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = backupActions::confirmImport) { Text("Reemplazar", color = DeficitRed) }
+            },
+            dismissButton = { TextButton(onClick = backupActions::cancelImport) { Text("Cancelar") } },
+        )
     }
 
     Scaffold(
@@ -90,7 +115,13 @@ fun FrenoRoot(state: AppUiState?, actions: FrenoActions) {
                 val ready = state.pausedExpenses.count { e ->
                     e.pausedUntil?.let { runCatching { !ZonedDateTime.parse(it).isAfter(now) }.getOrDefault(true) } ?: true
                 }
-                HomeScreen(state, ready, onOpenMovements = { tab = Tab.MOVIMIENTOS }, modifier = modifier)
+                HomeScreen(
+                    state,
+                    ready,
+                    onOpenMovements = { tab = Tab.MOVIMIENTOS },
+                    onOpenSettings = { tab = Tab.AJUSTES },
+                    modifier = modifier,
+                )
             }
             Tab.MOVIMIENTOS -> MovementsScreen(
                 state = state,
@@ -112,6 +143,8 @@ fun FrenoRoot(state: AppUiState?, actions: FrenoActions) {
                 onSaveSettings = { actions.updateSettings(it); say("Ingreso guardado") },
                 onSaveCategory = { actions.saveCategory(it); say("${it.name} guardado") },
                 onSaveDebt = { actions.saveDebt(it); say(if (it.archived) "${it.name} eliminada" else "${it.name} guardada") },
+                onExport = backupActions::requestExport,
+                onImport = backupActions::requestImport,
                 modifier = modifier,
             )
         }

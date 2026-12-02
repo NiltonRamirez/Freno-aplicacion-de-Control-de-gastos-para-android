@@ -21,6 +21,9 @@ interface SettingsDao {
 
     @Upsert
     suspend fun upsert(settings: SettingsEntity)
+
+    @Query("DELETE FROM settings")
+    suspend fun deleteAll()
 }
 
 @Dao
@@ -33,6 +36,12 @@ interface CategoryDao {
 
     @Upsert
     suspend fun upsertAll(items: List<CategoryEntity>)
+
+    @Query("SELECT * FROM categories")
+    suspend fun getAll(): List<CategoryEntity>
+
+    @Query("DELETE FROM categories")
+    suspend fun deleteAll()
 }
 
 @Dao
@@ -48,6 +57,21 @@ interface DebtDao {
 
     @Insert
     suspend fun insertPayment(payment: DebtPaymentEntity)
+
+    @Query("SELECT * FROM debts")
+    suspend fun getAll(): List<DebtEntity>
+
+    @Query("SELECT * FROM debt_payments")
+    suspend fun getAllPayments(): List<DebtPaymentEntity>
+
+    @Insert
+    suspend fun insertPayments(items: List<DebtPaymentEntity>)
+
+    @Query("DELETE FROM debts")
+    suspend fun deleteAll()
+
+    @Query("DELETE FROM debt_payments")
+    suspend fun deleteAllPayments()
 }
 
 @Dao
@@ -60,6 +84,21 @@ interface GoalDao {
 
     @Insert
     suspend fun insertContribution(contribution: GoalContributionEntity)
+
+    @Query("SELECT * FROM goals")
+    suspend fun getAll(): List<GoalEntity>
+
+    @Query("SELECT * FROM goal_contributions")
+    suspend fun getAllContributions(): List<GoalContributionEntity>
+
+    @Insert
+    suspend fun insertContributions(items: List<GoalContributionEntity>)
+
+    @Query("DELETE FROM goals")
+    suspend fun deleteAll()
+
+    @Query("DELETE FROM goal_contributions")
+    suspend fun deleteAllContributions()
 }
 
 @Dao
@@ -76,6 +115,15 @@ interface ExpenseDao {
 
     @Query("DELETE FROM expenses WHERE id = :id")
     suspend fun delete(id: String)
+
+    @Query("SELECT * FROM expenses")
+    suspend fun getAll(): List<ExpenseEntity>
+
+    @Insert
+    suspend fun insertAll(items: List<ExpenseEntity>)
+
+    @Query("DELETE FROM expenses")
+    suspend fun deleteAll()
 }
 
 @Dao
@@ -88,4 +136,13 @@ interface ExtraIncomeDao {
 
     @Query("DELETE FROM extra_incomes WHERE id = :id")
     suspend fun delete(id: String)
+
+    @Query("SELECT * FROM extra_incomes")
+    suspend fun getAll(): List<ExtraIncomeEntity>
+
+    @Insert
+    suspend fun insertAll(items: List<ExtraIncomeEntity>)
+
+    @Query("DELETE FROM extra_incomes")
+    suspend fun deleteAll()
 }
