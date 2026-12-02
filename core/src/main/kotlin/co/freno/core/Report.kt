@@ -43,7 +43,7 @@ data class MonthlyReport(
     val interestPaid: Long? = null,
     val debtsWithoutRate: Int = 0,
     val investmentsTotal: Long,
-    /** Rendimientos anotados en el mes + lo que causan los CDT (aprox.). */
+    /** Rendimientos y ajustes de cajitas en el mes + lo que causan los CDT (aprox.). */
     val interestEarned: Long,
     val netWorth: Long,
     val netWorthChange: Long? = null,
@@ -98,7 +98,7 @@ object ReportBuilder {
         val activeInv = investments.filterNot { it.archived }
         val investmentsTotal = activeInv.sumOf { it.balance }
         val yields = investmentMovements
-            .filter { it.kind == InvestmentMovementKind.RENDIMIENTO && inMonth(it.date) }
+            .filter { (it.kind == InvestmentMovementKind.RENDIMIENTO || it.kind == InvestmentMovementKind.AJUSTE) && inMonth(it.date) }
             .sumOf { it.amount }
         val cdtAccrual = activeInv
             .filter { it.type == InvestmentType.CDT && LocalDate.parse(it.startDate) <= month.atEndOfMonth() }

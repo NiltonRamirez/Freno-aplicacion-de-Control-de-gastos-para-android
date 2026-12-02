@@ -93,6 +93,7 @@ class FrenoViewModel(private val app: Application, private val repo: FrenoReposi
     init {
         viewModelScope.launch {
             repo.seedIfEmpty()
+            runCatching { repo.accrueCajitas() }
             runCatching { repo.closePreviousMonthIfNeeded() }
         }
     }
@@ -117,7 +118,7 @@ class FrenoViewModel(private val app: Application, private val repo: FrenoReposi
         val result = runCatching { repo.transfer(fromId, toId, amount, note) }
         result.exceptionOrNull()?.let { e -> _backup.update { it.copy(notice = e.message ?: "No se pudo mover el saldo.") } }
     }
-    override fun addInvestmentYield(investmentId: String, amount: Long) = io { repo.addYield(investmentId, amount) }
+    override fun adjustInvestmentBalance(investmentId: String, bankBalance: Long) = io { repo.adjustToBankBalance(investmentId, bankBalance) }
 
     companion object {
         val Factory: ViewModelProvider.Factory = viewModelFactory {

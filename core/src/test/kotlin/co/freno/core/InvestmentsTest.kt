@@ -22,6 +22,32 @@ class InvestmentsTest {
         assertNull(InvestmentCalculator.monthlyYield(cajita.copy(rateEA = null)))
     }
 
+    @Test fun cajitaSumaElRendimientoDiarioCompuesto() {
+        // Un día: 1.000.000 · (1,10^(1/365) − 1) = 261
+        val (unDia, monto1) = InvestmentCalculator.accrue(cajita, LocalDate.of(2026, 12, 2))!!
+        assertEquals(261L, monto1)
+        assertEquals(1_000_261L, unDia.balance)
+        assertEquals("2026-12-02", unDia.lastAccrualDate)
+        // El mismo día otra vez no suma nada.
+        assertNull(InvestmentCalculator.accrue(unDia, LocalDate.of(2026, 12, 2)))
+        // Tres días sin abrir la app: 1.000.261 · (1,10^(3/365) − 1) = 784
+        val (_, monto3) = InvestmentCalculator.accrue(unDia, LocalDate.of(2026, 12, 5))!!
+        assertEquals(784L, monto3)
+        // Un año completo da exactamente la tasa EA.
+        val (_, anual) = InvestmentCalculator.accrue(cajita, LocalDate.of(2027, 12, 1))!!
+        assertEquals(100_000L, anual)
+    }
+
+    @Test fun noSumaACdtNiSinTasaNiSaldosMinimos() {
+        assertNull(InvestmentCalculator.accrue(cdt, LocalDate.of(2027, 1, 1)))
+        assertNull(InvestmentCalculator.accrue(cajita.copy(rateEA = null), LocalDate.of(2027, 1, 1)))
+        assertNull(InvestmentCalculator.accrue(cajita.copy(archived = true), LocalDate.of(2027, 1, 1)))
+        // 1.000 al 10 % rinde 0,26 al día: redondea a 0 y la fecha no se mueve, así se acumula.
+        val poquito = cajita.copy(balance = 1_000)
+        assertNull(InvestmentCalculator.accrue(poquito, LocalDate.of(2026, 12, 2)))
+        assertEquals(2L, InvestmentCalculator.accrue(poquito, LocalDate.of(2026, 12, 8))!!.second) // 7 días: 1,83
+    }
+
     @Test fun cdtAlVencerConRetencionDel4() {
         val p = assertNotNull(InvestmentCalculator.cdtProjection(cdt))
         assertEquals(182, p.days)

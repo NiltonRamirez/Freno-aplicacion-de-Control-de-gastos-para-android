@@ -228,16 +228,18 @@ data class InvestmentEntity(
     val startDate: String,
     val maturityDate: String?,
     val archived: Boolean,
+    /** v5: último día hasta el que se sumó el rendimiento diario de una cajita. */
+    val lastAccrualDate: String? = null,
 ) {
     fun toDomain() = Investment(
         id, name, institution, if (type == "cdt") InvestmentType.CDT else InvestmentType.CAJITA,
-        balance, rateEA, startDate, maturityDate, archived,
+        balance, rateEA, startDate, maturityDate, archived, lastAccrualDate,
     )
 
     companion object {
         fun from(i: Investment) = InvestmentEntity(
             i.id, i.name, i.institution, if (i.type == InvestmentType.CDT) "cdt" else "cajita",
-            i.balance, i.rateEA, i.startDate, i.maturityDate, i.archived,
+            i.balance, i.rateEA, i.startDate, i.maturityDate, i.archived, i.lastAccrualDate,
         )
     }
 }

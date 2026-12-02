@@ -293,33 +293,68 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
         }
     }
 
+    /** Suma a una cajita su rendimiento diario pendiente (dentro de una transacción abierta). */
+    private suspend fun accrueOne(inv: Investment, today: LocalDate): Investment {
+        val (updated, amount) = InvestmentCalculator.accrue(inv, today) ?: return inv
+        val days = java.time.temporal.ChronoUnit.DAYS.between(LocalDate.parse(inv.lastAccrualDate ?: inv.startDate), today)
+        db.investmentDao().upsert(InvestmentEntity.from(updated))
+        db.investmentDao().insertMovement(
+            InvestmentMovementEntity.from(
+                InvestmentMovement(
+                    newId(), InvestmentMovementKind.RENDIMIENTO, null, inv.id, amount, today.toString(),
+                    if (days > 1) "$days días" else null,
+                ),
+            ),
+        )
+        return updated
+    }
+
+    /** Suma el rendimiento diario de todas las cajitas. Se llama al abrir la app. */
+    suspend fun accrueCajitas() {
+        db.withTransaction {
+            val today = todayInBogota()
+            db.investmentDao().getAll().map { it.toDomain() }.forEach { accrueOne(it, today) }
+        }
+    }
+
     /** Mueve saldo entre tu cuenta (id null), cajitas y CDT. Valida igual que la pantalla. */
     suspend fun transfer(fromId: String?, toId: String?, amount: Long, note: String?) {
         db.withTransaction {
-            val from = fromId?.let { db.investmentDao().get(it)?.toDomain() }
-            val to = toId?.let { db.investmentDao().get(it)?.toDomain() }
-            val error = InvestmentCalculator.validateTransfer(from, to, amount, todayInBogota())
+            val today = todayInBogota()
+            // Primero se suma el rendimiento pendiente, para que el cálculo use el saldo correcto.
+            val from = fromId?.let { id -> db.investmentDao().get(id)?.toDomain()?.let { accrueOne(it, today) } }
+            val to = toId?.let { id -> db.investmentDao().get(id)?.toDomain()?.let { accrueOne(it, today) } }
+            val error = InvestmentCalculator.validateTransfer(from, to, amount, today)
             require(error == null) { error.orEmpty() }
             from?.let { db.investmentDao().upsert(InvestmentEntity.from(it.copy(balance = it.balance - amount))) }
             to?.let { db.investmentDao().upsert(InvestmentEntity.from(it.copy(balance = it.balance + amount))) }
             db.investmentDao().insertMovement(
                 InvestmentMovementEntity.from(
-                    InvestmentMovement(newId(), InvestmentMovementKind.TRANSFERENCIA, fromId, toId, amount, todayInBogota().toString(), note),
+                    InvestmentMovement(newId(), InvestmentMovementKind.TRANSFERENCIA, fromId, toId, amount, today.toString(), note),
                 ),
             )
         }
     }
 
-    /** Anota el rendimiento que pagó una cajita (se suma a su saldo). */
-    suspend fun addYield(investmentId: String, amount: Long) {
+    /**
+     * Iguala el saldo de una cajita al que muestra el banco. La diferencia queda como ajuste
+     * (positiva o negativa) y el rendimiento diario sigue desde hoy.
+     */
+    suspend fun adjustToBankBalance(investmentId: String, bankBalance: Long) {
         db.withTransaction {
-            val inv = db.investmentDao().get(investmentId)?.toDomain() ?: return@withTransaction
-            db.investmentDao().upsert(InvestmentEntity.from(inv.copy(balance = inv.balance + amount)))
-            db.investmentDao().insertMovement(
-                InvestmentMovementEntity.from(
-                    InvestmentMovement(newId(), InvestmentMovementKind.RENDIMIENTO, null, investmentId, amount, todayInBogota().toString()),
-                ),
+            val today = todayInBogota()
+            val inv = db.investmentDao().get(investmentId)?.toDomain()?.let { accrueOne(it, today) } ?: return@withTransaction
+            val diff = bankBalance - inv.balance
+            db.investmentDao().upsert(
+                InvestmentEntity.from(inv.copy(balance = bankBalance, lastAccrualDate = today.toString())),
             )
+            if (diff != 0L) {
+                db.investmentDao().insertMovement(
+                    InvestmentMovementEntity.from(
+                        InvestmentMovement(newId(), InvestmentMovementKind.AJUSTE, null, investmentId, diff, today.toString()),
+                    ),
+                )
+            }
         }
     }
 

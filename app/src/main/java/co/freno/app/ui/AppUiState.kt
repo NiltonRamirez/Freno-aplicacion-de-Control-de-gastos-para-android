@@ -124,7 +124,8 @@ interface FrenoActions {
     fun saveInvestment(investment: Investment)
     /** Mueve saldo; un id null es "tu cuenta". */
     fun transfer(fromId: String?, toId: String?, amount: Long, note: String?)
-    fun addInvestmentYield(investmentId: String, amount: Long)
+    /** Iguala el saldo de una cajita al que muestra el banco. */
+    fun adjustInvestmentBalance(investmentId: String, bankBalance: Long)
 }
 
 /** Estado de la copia de seguridad que muestra la interfaz. */

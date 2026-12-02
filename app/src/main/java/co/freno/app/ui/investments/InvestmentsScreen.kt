@@ -64,7 +64,7 @@ fun InvestmentsScreen(
     state: AppUiState,
     onSave: (Investment) -> Unit,
     onTransfer: (fromId: String?, toId: String?, amount: Long, note: String?) -> Unit,
-    onYield: (investmentId: String, amount: Long) -> Unit,
+    onAdjust: (investmentId: String, bankBalance: Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var editing by remember { mutableStateOf<Investment?>(null) }
@@ -129,7 +129,7 @@ fun InvestmentsScreen(
             InvestmentCard(
                 state, inv,
                 onMove = { transferFrom = inv.id; showTransfer = true },
-                onYield = { yieldFor = inv },
+                onAdjust = { yieldFor = inv },
                 onEdit = { editing = inv },
             )
         }
@@ -139,6 +139,7 @@ fun InvestmentsScreen(
                 val title = when (m.kind) {
                     InvestmentMovementKind.APERTURA -> "Apertura de ${state.investmentName(m.toId)}"
                     InvestmentMovementKind.RENDIMIENTO -> "Rendimiento de ${state.investmentName(m.toId)}"
+                    InvestmentMovementKind.AJUSTE -> "Ajuste de ${state.investmentName(m.toId)} al saldo del banco"
                     InvestmentMovementKind.TRANSFERENCIA -> "${state.investmentName(m.fromId)} → ${state.investmentName(m.toId)}"
                 }
                 ListItem(
@@ -146,7 +147,8 @@ fun InvestmentsScreen(
                     supportingContent = { Text(listOfNotNull(formatDay(m.date), m.note).joinToString(" · ")) },
                     trailingContent = {
                         Text(
-                            (if (m.kind == InvestmentMovementKind.RENDIMIENTO) "+" else "") + Money.format(m.amount),
+                            (if (m.kind == InvestmentMovementKind.RENDIMIENTO || (m.kind == InvestmentMovementKind.AJUSTE && m.amount > 0)) "+" else "") +
+                                Money.format(m.amount),
                             fontWeight = FontWeight.SemiBold,
                         )
                     },
@@ -178,7 +180,7 @@ fun InvestmentsScreen(
         )
     }
     yieldFor?.let { inv ->
-        YieldDialog(inv, onDismiss = { yieldFor = null }, onSave = { amount -> yieldFor = null; onYield(inv.id, amount) })
+        AdjustDialog(inv, onDismiss = { yieldFor = null }, onSave = { balance -> yieldFor = null; onAdjust(inv.id, balance) })
     }
 }
 
@@ -194,7 +196,7 @@ private fun Line(label: String, amount: Long) {
 }
 
 @Composable
-private fun InvestmentCard(state: AppUiState, inv: Investment, onMove: () -> Unit, onYield: () -> Unit, onEdit: () -> Unit) {
+private fun InvestmentCard(state: AppUiState, inv: Investment, onMove: () -> Unit, onAdjust: () -> Unit, onEdit: () -> Unit) {
     val today = state.today
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -213,6 +215,7 @@ private fun InvestmentCard(state: AppUiState, inv: Investment, onMove: () -> Uni
                     val monthly = InvestmentCalculator.monthlyYield(inv)
                     if (daily != null && monthly != null) {
                         Text("Rinde aprox. ${Money.format(daily)} al día · ${Money.format(monthly)} al mes")
+                        Text("El rendimiento se suma solo cada día.", style = MaterialTheme.typography.bodySmall)
                     }
                 }
                 InvestmentType.CDT -> {
@@ -236,7 +239,7 @@ private fun InvestmentCard(state: AppUiState, inv: Investment, onMove: () -> Uni
             }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 TextButton(onClick = onMove) { Text("Mover") }
-                if (inv.type == InvestmentType.CAJITA) TextButton(onClick = onYield) { Text("Anotar rendimiento") }
+                if (inv.type == InvestmentType.CAJITA) TextButton(onClick = onAdjust) { Text("Ajustar al banco") }
                 TextButton(onClick = onEdit) { Text("Editar") }
             }
         }
@@ -462,24 +465,28 @@ private fun TransferDialog(
 }
 
 @Composable
-private fun YieldDialog(inv: Investment, onDismiss: () -> Unit, onSave: (Long) -> Unit) {
+private fun AdjustDialog(inv: Investment, onDismiss: () -> Unit, onSave: (Long) -> Unit) {
     var amount by remember { mutableStateOf("") }
+    val value = amount.toLongOrNull()
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Rendimiento de ${inv.name}") },
+        title = { Text("Ajustar ${inv.name}") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Anota lo que te pagó la cajita. Se suma a su saldo y cuenta en tu reporte como interés ganado.")
-                InvestmentCalculator.monthlyYield(inv)?.let {
-                    Text("Con la tasa actual, al mes serían aprox. ${Money.format(it)}.", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    "La app suma el rendimiento cada día. Si tu banco muestra un saldo un poco distinto " +
+                        "(por redondeo o porque cambió la tasa), escríbelo aquí y la app se iguala.",
+                )
+                Text("Saldo en la app: ${Money.format(inv.balance)}", style = MaterialTheme.typography.labelLarge)
+                MoneyField("Saldo que muestra tu banco", amount, { amount = it })
+                if (value != null) {
+                    val diff = value - inv.balance
+                    Text("Diferencia: " + (if (diff > 0) "+" else "") + Money.format(diff), style = MaterialTheme.typography.bodySmall)
                 }
-                MoneyField("Monto", amount, { amount = it })
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(amount.toLongOrNull() ?: 0) }, enabled = (amount.toLongOrNull() ?: 0) > 0) {
-                Text("Guardar")
-            }
+            TextButton(onClick = { onSave(value ?: inv.balance) }, enabled = value != null) { Text("Ajustar") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
     )
