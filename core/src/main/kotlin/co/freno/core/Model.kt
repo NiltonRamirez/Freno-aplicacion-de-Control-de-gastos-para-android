@@ -29,6 +29,8 @@ data class Debt(
     /** Fecha final (ISO yyyy-MM-dd) para créditos a plazo fijo. */
     val endDate: String? = null,
     val isMom: Boolean = false,
+    /** true cuando el usuario la eliminó (por ejemplo, al saldarla). Se conserva para el historial. */
+    val archived: Boolean = false,
 )
 
 data class Goal(

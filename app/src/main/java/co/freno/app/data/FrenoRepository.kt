@@ -155,6 +155,10 @@ class FrenoRepository(private val db: FrenoDatabase) {
         db.categoryDao().upsert(CategoryEntity.from(withId))
     }
 
-    suspend fun saveDebt(debt: Debt) = db.debtDao().upsert(DebtEntity.from(debt))
+    /** Crea (id vacío) o actualiza una deuda. Una deuda nueva arranca con su saldo como saldo inicial. */
+    suspend fun saveDebt(debt: Debt) {
+        val withId = if (debt.id.isEmpty()) debt.copy(id = newId(), initialBalance = debt.balance) else debt
+        db.debtDao().upsert(DebtEntity.from(withId))
+    }
 
 }

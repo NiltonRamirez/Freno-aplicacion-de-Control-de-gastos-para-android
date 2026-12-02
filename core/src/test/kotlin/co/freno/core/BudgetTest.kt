@@ -24,6 +24,13 @@ class BudgetTest {
         assertEquals(0, b.dailyBudget)
     }
 
+    @Test fun deudaEliminadaNoCuentaEnElPresupuesto() {
+        val debts = Seed.debts.map { if (it.id == "visa-oro") it.copy(balance = 0, archived = true) else it }
+        val b = BudgetCalculator.compute(Seed.MONTHLY_INCOME, Seed.categories, debts, Seed.goals, emptyList(), LocalDate.of(2026, 12, 2))
+        assertEquals(7_675_968 - 524_665 - 4_800, b.debtPayments)
+        assertEquals(-675_968 + 529_465, b.freeMonth)
+    }
+
     @Test fun diasRestantesIncluyeHoy() {
         assertEquals(31, BudgetCalculator.daysRemaining(LocalDate.of(2026, 12, 1)))
         assertEquals(16, BudgetCalculator.daysRemaining(LocalDate.of(2026, 12, 16)))

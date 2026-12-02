@@ -70,7 +70,7 @@ object BudgetCalculator {
         val month = YearMonth.from(today)
         val active = categories.filterNot { it.archived }
         val fixed = active.filter { it.kind == CategoryKind.FIJO }.sumOf { it.monthlyBudget }
-        val debtPayments = debts.sumOf { it.monthlyPayment + it.monthlyFees }
+        val debtPayments = debts.filterNot { it.archived }.sumOf { it.monthlyPayment + it.monthlyFees }
         val savings = goals.sumOf { it.monthlyPlan }
         val extra = extraIncomes.filter { inMonth(it.date, month) }.sumOf { it.amount }
         val free = income + extra - fixed - debtPayments - savings

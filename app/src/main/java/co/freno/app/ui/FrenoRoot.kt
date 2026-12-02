@@ -111,7 +111,7 @@ fun FrenoRoot(state: AppUiState?, actions: FrenoActions) {
                 state = state,
                 onSaveSettings = { actions.updateSettings(it); say("Ingreso guardado") },
                 onSaveCategory = { actions.saveCategory(it); say("${it.name} guardado") },
-                onSaveDebt = { actions.saveDebt(it); say("${it.name} guardada") },
+                onSaveDebt = { actions.saveDebt(it); say(if (it.archived) "${it.name} eliminada" else "${it.name} guardada") },
                 modifier = modifier,
             )
         }

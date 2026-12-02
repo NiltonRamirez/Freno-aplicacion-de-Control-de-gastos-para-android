@@ -34,7 +34,9 @@ data class AppUiState(
     val budget: MonthBudget,
 ) {
     val activeCategories: List<Category> get() = categories.filterNot { it.archived }
-    val cards: List<Debt> get() = debts.filter { it.kind == DebtKind.TARJETA }
+    /** Deudas vigentes (sin las eliminadas). */
+    val activeDebts: List<Debt> get() = debts.filterNot { it.archived }
+    val cards: List<Debt> get() = activeDebts.filter { it.kind == DebtKind.TARJETA }
 
     /** Gastos que dijiste "No lo compro" o "Ya no" este mes. */
     val avoidedThisMonth: Long
@@ -74,5 +76,6 @@ interface FrenoActions {
     fun updateSettings(settings: UserSettings)
     /** Crea (id vacío) o actualiza una categoría. */
     fun saveCategory(category: Category)
+    /** Crea (id vacío) o actualiza una deuda. Eliminar = guardarla con archived = true. */
     fun saveDebt(debt: Debt)
 }

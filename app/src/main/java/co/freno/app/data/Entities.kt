@@ -1,5 +1,6 @@
 package co.freno.app.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -59,16 +60,18 @@ data class DebtEntity(
     val rateEM: Double?,
     val endDate: String?,
     val isMom: Boolean,
+    /** v3: deuda eliminada por el usuario (se conserva para el historial de gastos). */
+    @ColumnInfo(defaultValue = "0") val archived: Boolean = false,
 ) {
     fun toDomain() = Debt(
         id, name, if (kind == "tarjeta") DebtKind.TARJETA else DebtKind.CREDITO,
-        balance, initialBalance, monthlyPayment, monthlyFees, rateEM, endDate, isMom,
+        balance, initialBalance, monthlyPayment, monthlyFees, rateEM, endDate, isMom, archived,
     )
 
     companion object {
         fun from(d: Debt) = DebtEntity(
             d.id, d.name, if (d.kind == DebtKind.TARJETA) "tarjeta" else "credito",
-            d.balance, d.initialBalance, d.monthlyPayment, d.monthlyFees, d.rateEM, d.endDate, d.isMom,
+            d.balance, d.initialBalance, d.monthlyPayment, d.monthlyFees, d.rateEM, d.endDate, d.isMom, d.archived,
         )
     }
 }

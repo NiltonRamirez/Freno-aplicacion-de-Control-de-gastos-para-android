@@ -30,8 +30,8 @@ Vitest → JUnit, `date-fns-tz` → `java.time` con `America/Bogota`.
 - **Inicio**: modo rescate, vida de hoy (baja con cada gasto variable), restante del mes, ingresos extra y "Dinero que no gastaste".
 - **Quiero gastar**: teclado grande, categoría, método (efectivo, débito o cada tarjeta con cuotas) y el freno en vivo con máx. 3 métricas. Botones Pausar 24 h / No lo compro / Confirmar (con "¿Seguro?").
 - **Movimientos**: gastos del mes (toca uno para editar o eliminar), compras en pausa con cuenta regresiva y "¿Todavía lo quieres?", e ingresos extra.
-- **Ajustes**: ingreso y horas de trabajo, gastos fijos y categorías (agregar, editar, quitar) y deudas (saldo, pago, cargos y tasa mensual).
-- Base de datos v2 con migración desde v1: al reinstalar no se pierden los datos.
+- **Ajustes**: ingreso y horas de trabajo, gastos fijos y categorías (agregar, editar, quitar) y deudas: agregar tarjetas o créditos, editar saldo, pago, cargos y tasa, y eliminarlas al saldarlas.
+- Base de datos v3 con migraciones desde v1 y v2: al reinstalar no se pierden los datos.
 
 ## Pendiente (Fase 1)
 

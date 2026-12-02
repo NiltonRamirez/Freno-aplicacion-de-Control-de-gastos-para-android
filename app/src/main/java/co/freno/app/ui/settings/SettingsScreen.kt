@@ -101,7 +101,10 @@ fun SettingsScreen(
         }
 
         item { SectionTitle("Deudas") }
-        items(state.debts, key = { "d-" + it.id }) { d ->
+        if (state.activeDebts.isEmpty()) {
+            item { Text("No tienes deudas registradas.", style = MaterialTheme.typography.bodyMedium) }
+        }
+        items(state.activeDebts, key = { "d-" + it.id }) { d ->
             ListItem(
                 modifier = Modifier.clickable { editingDebt = d },
                 headlineContent = { Text(d.name) },
@@ -120,6 +123,15 @@ fun SettingsScreen(
                 trailingContent = { Text("Editar") },
             )
             HorizontalDivider()
+        }
+        item {
+            FilledTonalButton(
+                onClick = { editingDebt = Debt("", "", DebtKind.TARJETA, 0, 0, 0, 0) },
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+            ) {
+                Icon(Icons.Filled.Add, contentDescription = null)
+                Text("  Agregar tarjeta o crédito")
+            }
         }
     }
 
@@ -234,20 +246,47 @@ private fun CategoryDialog(category: Category, onDismiss: () -> Unit, onSave: (C
 
 @Composable
 private fun DebtDialog(debt: Debt, onDismiss: () -> Unit, onSave: (Debt) -> Unit) {
-    var balance by remember { mutableStateOf(debt.balance.toString()) }
-    var payment by remember { mutableStateOf(debt.monthlyPayment.toString()) }
-    var fees by remember { mutableStateOf(debt.monthlyFees.toString()) }
+    val isNew = debt.id.isEmpty()
+    var name by remember { mutableStateOf(debt.name) }
+    var kind by remember { mutableStateOf(debt.kind) }
+    var balance by remember { mutableStateOf(if (debt.balance > 0) debt.balance.toString() else "") }
+    var payment by remember { mutableStateOf(if (debt.monthlyPayment > 0) debt.monthlyPayment.toString() else "") }
+    var fees by remember { mutableStateOf(if (debt.monthlyFees > 0) debt.monthlyFees.toString() else "") }
     var rate by remember { mutableStateOf(debt.rateEM?.let { formatPercent(it).removeSuffix(" %") }.orEmpty()) }
+    var confirmDelete by remember { mutableStateOf(false) }
+
+    fun current(archived: Boolean = debt.archived) = debt.copy(
+        name = name.trim(),
+        kind = kind,
+        balance = balance.toLongOrNull() ?: 0,
+        monthlyPayment = payment.toLongOrNull() ?: 0,
+        monthlyFees = fees.toLongOrNull() ?: 0,
+        rateEM = if (kind == DebtKind.TARJETA) parsePercent(rate) else debt.rateEM,
+        archived = archived,
+    )
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Editar ${debt.name}") },
+        title = { Text(if (isNew) "Nueva tarjeta o crédito" else "Editar ${debt.name}") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (isNew) {
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it.take(30) },
+                        label = { Text("Nombre (ej.: Visa Banco X)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = kind == DebtKind.TARJETA, onClick = { kind = DebtKind.TARJETA }, label = { Text("Tarjeta") })
+                        FilterChip(selected = kind == DebtKind.CREDITO, onClick = { kind = DebtKind.CREDITO }, label = { Text("Crédito") })
+                    }
+                }
                 MoneyField("Saldo actual", balance, { balance = it })
                 MoneyField("Pago mensual", payment, { payment = it })
                 MoneyField("Cargos fijos (cuota de manejo, seguro)", fees, { fees = it })
-                if (debt.kind == DebtKind.TARJETA) {
+                if (kind == DebtKind.TARJETA) {
                     OutlinedTextField(
                         value = rate,
                         onValueChange = { rate = it.filter { ch -> ch.isDigit() || ch == ',' || ch == '.' }.take(6) },
@@ -258,20 +297,37 @@ private fun DebtDialog(debt: Debt, onDismiss: () -> Unit, onSave: (Debt) -> Unit
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
+                if (!isNew) {
+                    TextButton(onClick = { confirmDelete = true }) {
+                        Text(if (debt.kind == DebtKind.TARJETA) "Eliminar tarjeta" else "Eliminar crédito", color = DeficitRed)
+                    }
+                }
             }
         },
         confirmButton = {
-            TextButton(onClick = {
-                onSave(
-                    debt.copy(
-                        balance = balance.toLongOrNull() ?: 0,
-                        monthlyPayment = payment.toLongOrNull() ?: 0,
-                        monthlyFees = fees.toLongOrNull() ?: 0,
-                        rateEM = if (debt.kind == DebtKind.TARJETA) parsePercent(rate) else debt.rateEM,
-                    ),
-                )
-            }) { Text("Guardar") }
+            TextButton(onClick = { onSave(current()) }, enabled = name.isNotBlank()) { Text("Guardar") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
     )
+
+    if (confirmDelete) {
+        val pending = balance.toLongOrNull() ?: 0
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("¿Eliminar ${debt.name}?") },
+            text = {
+                Text(
+                    (if (pending > 0) "Todavía tiene un saldo de ${Money.format(pending)}. " else "¡Felicitaciones por saldarla! ") +
+                        "Deja de contar en tu presupuesto y ya no aparece para pagar. " +
+                        "Los gastos que hiciste con ella se conservan en tu historial.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { confirmDelete = false; onSave(current(archived = true)) }) {
+                    Text("Eliminar", color = DeficitRed)
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancelar") } },
+        )
+    }
 }
