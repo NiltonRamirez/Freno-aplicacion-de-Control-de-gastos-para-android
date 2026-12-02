@@ -1,0 +1,100 @@
+package co.freno.core
+
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+/** Ajustes tal como se guardan en la copia (PLAN.md, sección 4: Settings). */
+@Serializable
+data class BackupSettings(
+    val monthlyIncome: Long,
+    val payday: Int,
+    val hoursWorkedPerMonth: Int,
+    val savingsProductName: String? = null,
+    val savingsProductRateEA: Double? = null,
+    val savingsProductMinAmount: Long? = null,
+    val savingsProductTermMonths: Int? = null,
+    val onboardingDone: Boolean = false,
+    val createdAt: String,
+)
+
+/**
+ * Archivo de copia de seguridad (PLAN.md, sección 8). Todas las tablas, más la versión del formato.
+ * Las listas tienen valor por defecto para que una copia vieja se pueda importar en una versión nueva.
+ */
+@Serializable
+data class Backup(
+    val app: String = APP_ID,
+    val formatVersion: Int = CURRENT_FORMAT,
+    val exportedAt: String,
+    val settings: BackupSettings,
+    val categories: List<Category> = emptyList(),
+    val debts: List<Debt> = emptyList(),
+    val debtPayments: List<DebtPayment> = emptyList(),
+    val goals: List<Goal> = emptyList(),
+    val goalContributions: List<GoalContribution> = emptyList(),
+    val expenses: List<Expense> = emptyList(),
+    val extraIncomes: List<ExtraIncome> = emptyList(),
+) {
+    companion object {
+        const val APP_ID = "freno"
+        const val CURRENT_FORMAT = 1
+    }
+}
+
+class InvalidBackupException(message: String) : Exception(message)
+
+object BackupCodec {
+    private val json = Json {
+        prettyPrint = true
+        encodeDefaults = true
+        ignoreUnknownKeys = true
+    }
+
+    fun encode(backup: Backup): String = json.encodeToString(Backup.serializer(), backup)
+
+    /** Lee y valida una copia. Lanza [InvalidBackupException] con un mensaje para el usuario. */
+    fun decode(text: String): Backup {
+        val backup = try {
+            json.decodeFromString(Backup.serializer(), text)
+        } catch (e: SerializationException) {
+            throw InvalidBackupException("El archivo no es una copia de Freno válida.")
+        } catch (e: IllegalArgumentException) {
+            throw InvalidBackupException("El archivo no es una copia de Freno válida.")
+        }
+        validate(backup)
+        return backup
+    }
+
+    private fun validate(b: Backup) {
+        fun fail(msg: String): Nothing = throw InvalidBackupException(msg)
+        if (b.app != Backup.APP_ID) fail("El archivo no es una copia de Freno.")
+        if (b.formatVersion < 1) fail("La copia tiene una versión desconocida.")
+        if (b.formatVersion > Backup.CURRENT_FORMAT) {
+            fail("La copia es de una versión más nueva de Freno. Actualiza la app antes de importarla.")
+        }
+        if (b.settings.monthlyIncome < 0) fail("La copia tiene un ingreso negativo.")
+        fun <T> unique(items: List<T>, what: String, id: (T) -> String) {
+            if (items.map(id).toSet().size != items.size) fail("La copia tiene $what repetidos.")
+        }
+        unique(b.categories, "categorías") { it.id }
+        unique(b.debts, "deudas") { it.id }
+        unique(b.goals, "metas") { it.id }
+        unique(b.expenses, "gastos") { it.id }
+        unique(b.extraIncomes, "ingresos") { it.id }
+        if (b.expenses.any { it.amount < 0 } || b.extraIncomes.any { it.amount < 0 }) {
+            fail("La copia tiene montos negativos.")
+        }
+    }
+
+    /** Resumen para confirmar antes de importar, ej.: "312 gastos, 4 deudas, 7 categorías". */
+    fun summary(b: Backup): String {
+        fun part(n: Int, one: String, many: String) = if (n == 1) "1 $one" else "$n $many"
+        return listOf(
+            part(b.expenses.size, "gasto", "gastos"),
+            part(b.debts.count { !it.archived }, "deuda", "deudas"),
+            part(b.categories.count { !it.archived }, "categoría", "categorías"),
+            part(b.extraIncomes.size, "ingreso extra", "ingresos extra"),
+        ).joinToString(", ")
+    }
+}

@@ -31,8 +31,14 @@ data class AppUiState(
     val pausedExpenses: List<Expense>,
     /** Ingresos extra de este mes. */
     val extraIncomes: List<ExtraIncome>,
+    /** Última copia de seguridad exportada, o null si nunca se ha hecho. */
+    val lastBackupDate: LocalDate? = null,
     val budget: MonthBudget,
 ) {
+    /** true si nunca se exportó una copia o pasaron más de 14 días (PLAN.md, sección 8). */
+    val backupOverdue: Boolean
+        get() = lastBackupDate == null || java.time.temporal.ChronoUnit.DAYS.between(lastBackupDate, today) > 14
+
     val activeCategories: List<Category> get() = categories.filterNot { it.archived }
     /** Deudas vigentes (sin las eliminadas). */
     val activeDebts: List<Debt> get() = debts.filterNot { it.archived }
@@ -78,4 +84,23 @@ interface FrenoActions {
     fun saveCategory(category: Category)
     /** Crea (id vacío) o actualiza una deuda. Eliminar = guardarla con archived = true. */
     fun saveDebt(debt: Debt)
+}
+
+/** Estado de la copia de seguridad que muestra la interfaz. */
+data class BackupUiState(
+    /** Resumen de la copia leída, esperando que el usuario confirme el reemplazo. */
+    val pendingImportSummary: String? = null,
+    val pendingImportDate: String? = null,
+    /** Mensaje corto para mostrar una vez (éxito o error). */
+    val notice: String? = null,
+)
+
+interface BackupActions {
+    /** Abre el selector para guardar el archivo (por ejemplo en Drive). */
+    fun requestExport()
+    /** Abre el selector para elegir un archivo de copia. */
+    fun requestImport()
+    fun confirmImport()
+    fun cancelImport()
+    fun noticeShown()
 }

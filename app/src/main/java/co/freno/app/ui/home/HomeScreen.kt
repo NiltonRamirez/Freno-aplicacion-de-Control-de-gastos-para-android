@@ -29,7 +29,13 @@ import co.freno.core.Money
 import co.freno.core.MonthBudget
 
 @Composable
-fun HomeScreen(state: AppUiState, pausedReady: Int, onOpenMovements: () -> Unit, modifier: Modifier = Modifier) {
+fun HomeScreen(
+    state: AppUiState,
+    pausedReady: Int,
+    onOpenMovements: () -> Unit,
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val budget = state.budget
     Column(
         modifier
@@ -48,6 +54,18 @@ fun HomeScreen(state: AppUiState, pausedReady: Int, onOpenMovements: () -> Unit,
                     modifier = Modifier.padding(16.dp),
                     style = MaterialTheme.typography.bodyLarge,
                 )
+            }
+        }
+        if (state.backupOverdue) {
+            Card(Modifier.fillMaxWidth().clickable(onClick = onOpenSettings)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Haz una copia de seguridad", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        if (state.lastBackupDate == null) "Aún no tienes copia. Si borras la app o pierdes el teléfono, se pierde todo. Toca para ir a Ajustes."
+                        else "Tu última copia tiene más de 14 días. Toca para ir a Ajustes.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
             }
         }
         DailyLifeCard(budget)

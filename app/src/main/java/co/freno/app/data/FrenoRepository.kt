@@ -1,9 +1,11 @@
 package co.freno.app.data
 
+import android.content.SharedPreferences
 import androidx.room.withTransaction
 import co.freno.app.ui.AppUiState
 import co.freno.app.ui.UserSettings
 import co.freno.core.BOGOTA
+import co.freno.core.Backup
 import co.freno.core.BudgetCalculator
 import co.freno.core.Category
 import co.freno.core.Debt
@@ -16,6 +18,7 @@ import co.freno.core.todayInBogota
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
@@ -26,7 +29,10 @@ import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.UUID
 
-class FrenoRepository(private val db: FrenoDatabase) {
+class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPreferences) {
+
+    /** Fecha (yyyy-MM-dd) de la última copia exportada. Se guarda fuera de la base de datos. */
+    private val lastBackup = MutableStateFlow(prefs.getString(KEY_LAST_BACKUP, null))
 
     private fun nowIso(): String = ZonedDateTime.now(BOGOTA).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
     private fun newId(): String = UUID.randomUUID().toString()
@@ -80,7 +86,8 @@ class FrenoRepository(private val db: FrenoDatabase) {
             config,
             db.expenseDao().observeMonthAndPaused(monthPrefix),
             db.extraIncomeDao().observeMonth(monthPrefix),
-        ) { c, expenseRows, incomeRows ->
+            lastBackup,
+        ) { c, expenseRows, incomeRows, backupDate ->
             val all = expenseRows.map { it.toDomain() }
             val monthExpenses = all.filter { it.date.startsWith(monthPrefix) }
             val incomes = incomeRows.map { it.toDomain() }
@@ -93,6 +100,7 @@ class FrenoRepository(private val db: FrenoDatabase) {
                 monthExpenses = monthExpenses,
                 pausedExpenses = all.filter { it.status == ExpenseStatus.PAUSADO }.sortedBy { it.pausedUntil },
                 extraIncomes = incomes,
+                lastBackupDate = backupDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
                 budget = BudgetCalculator.compute(
                     income = c.settings.monthlyIncome,
                     categories = c.categories,
@@ -155,10 +163,57 @@ class FrenoRepository(private val db: FrenoDatabase) {
         db.categoryDao().upsert(CategoryEntity.from(withId))
     }
 
+    /** Copia completa de la base de datos (PLAN.md, sección 8). */
+    suspend fun exportBackup(): Backup = db.withTransaction {
+        Backup(
+            exportedAt = nowIso(),
+            settings = (db.settingsDao().get() ?: error("Sin ajustes")).toBackup(),
+            categories = db.categoryDao().getAll().map { it.toDomain() },
+            debts = db.debtDao().getAll().map { it.toDomain() },
+            debtPayments = db.debtDao().getAllPayments().map { it.toDomain() },
+            goals = db.goalDao().getAll().map { it.toDomain() },
+            goalContributions = db.goalDao().getAllContributions().map { it.toDomain() },
+            expenses = db.expenseDao().getAll().map { it.toDomain() },
+            extraIncomes = db.extraIncomeDao().getAll().map { it.toDomain() },
+        )
+    }
+
+    fun markBackupDone() {
+        val today = todayInBogota().toString()
+        prefs.edit().putString(KEY_LAST_BACKUP, today).apply()
+        lastBackup.value = today
+    }
+
+    /** Reemplaza TODOS los datos por los de la copia, en una sola transacción (o todo o nada). */
+    suspend fun importBackup(b: Backup) {
+        db.withTransaction {
+            db.expenseDao().deleteAll()
+            db.extraIncomeDao().deleteAll()
+            db.debtDao().deleteAllPayments()
+            db.goalDao().deleteAllContributions()
+            db.debtDao().deleteAll()
+            db.goalDao().deleteAll()
+            db.categoryDao().deleteAll()
+            db.settingsDao().deleteAll()
+
+            db.settingsDao().upsert(SettingsEntity.from(b.settings))
+            db.categoryDao().upsertAll(b.categories.map(CategoryEntity::from))
+            db.debtDao().upsertAll(b.debts.map(DebtEntity::from))
+            db.debtDao().insertPayments(b.debtPayments.map(DebtPaymentEntity::from))
+            db.goalDao().upsertAll(b.goals.map(GoalEntity::from))
+            db.goalDao().insertContributions(b.goalContributions.map(GoalContributionEntity::from))
+            db.expenseDao().insertAll(b.expenses.map(ExpenseEntity::from))
+            db.extraIncomeDao().insertAll(b.extraIncomes.map(ExtraIncomeEntity::from))
+        }
+    }
+
     /** Crea (id vacío) o actualiza una deuda. Una deuda nueva arranca con su saldo como saldo inicial. */
     suspend fun saveDebt(debt: Debt) {
         val withId = if (debt.id.isEmpty()) debt.copy(id = newId(), initialBalance = debt.balance) else debt
         db.debtDao().upsert(DebtEntity.from(withId))
     }
 
+    companion object {
+        private const val KEY_LAST_BACKUP = "ultima_copia"
+    }
 }
