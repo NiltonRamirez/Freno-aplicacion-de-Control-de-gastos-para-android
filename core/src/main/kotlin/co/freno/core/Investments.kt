@@ -26,10 +26,19 @@ data class Investment(
     /** Solo CDT: fecha en que el dinero vuelve a estar disponible. */
     val maturityDate: String? = null,
     val archived: Boolean = false,
+    /** Solo cajitas: último día hasta el que ya se sumó el rendimiento. Null = desde la apertura. */
+    val lastAccrualDate: String? = null,
 )
 
 @Serializable
-enum class InvestmentMovementKind { APERTURA, TRANSFERENCIA, RENDIMIENTO }
+enum class InvestmentMovementKind {
+    APERTURA,
+    TRANSFERENCIA,
+    /** Rendimiento diario que la app suma sola a una cajita. */
+    RENDIMIENTO,
+    /** Corrección para igualar el saldo que muestra el banco (puede ser negativa). */
+    AJUSTE,
+}
 
 /**
  * Movimiento de saldo. [fromId] o [toId] en null significa "tu cuenta".
@@ -78,6 +87,22 @@ object InvestmentCalculator {
 
     fun dailyYield(inv: Investment): Long? = inv.rateEA?.let { Money.round(inv.balance * dailyRate(it)) }
     fun monthlyYield(inv: Investment): Long? = inv.rateEA?.let { Money.round(inv.balance * monthlyRate(it)) }
+
+    /**
+     * Rendimiento diario compuesto de una cajita desde su último cálculo hasta [today]:
+     * saldo · ((1 + EA)^(días/365) − 1). Devuelve la cajita actualizada y lo que sumó, o null si no
+     * hay nada que sumar. Si el monto redondea a 0 no mueve la fecha, para que los días se acumulen.
+     */
+    fun accrue(inv: Investment, today: LocalDate): Pair<Investment, Long>? {
+        if (inv.type != InvestmentType.CAJITA || inv.archived || inv.balance <= 0) return null
+        val ea = inv.rateEA ?: return null
+        val from = LocalDate.parse(inv.lastAccrualDate ?: inv.startDate)
+        val days = ChronoUnit.DAYS.between(from, today)
+        if (days <= 0) return null
+        val amount = Money.round(inv.balance * ((1 + ea).pow(days / 365.0) - 1))
+        if (amount <= 0) return null
+        return inv.copy(balance = inv.balance + amount, lastAccrualDate = today.toString()) to amount
+    }
 
     fun cdtProjection(inv: Investment): CdtProjection? {
         if (inv.type != InvestmentType.CDT) return null

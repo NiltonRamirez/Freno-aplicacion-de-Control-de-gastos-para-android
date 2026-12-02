@@ -24,7 +24,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         InvestmentEntity::class,
         InvestmentMovementEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 abstract class FrenoDatabase : RoomDatabase() {
@@ -74,9 +74,16 @@ abstract class FrenoDatabase : RoomDatabase() {
             }
         }
 
+        /** v5: fecha del último rendimiento diario sumado a cada cajita. Solo agrega una columna. */
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `investments` ADD COLUMN `lastAccrualDate` TEXT")
+            }
+        }
+
         fun build(context: Context): FrenoDatabase =
             Room.databaseBuilder(context, FrenoDatabase::class.java, "freno.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .build()
     }
 }

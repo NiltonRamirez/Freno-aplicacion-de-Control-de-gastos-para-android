@@ -149,7 +149,7 @@ fun FrenoRoot(state: AppUiState?, actions: FrenoActions, backup: BackupUiState, 
                     actions.transfer(from, to, amount, note)
                     say("Movidos ${Money.format(amount)}: ${state.investmentName(from)} → ${state.investmentName(to)}")
                 },
-                onYield = { id, amount -> actions.addInvestmentYield(id, amount); say("Rendimiento de ${Money.format(amount)} anotado") },
+                onAdjust = { id, balance -> actions.adjustInvestmentBalance(id, balance); say("Saldo ajustado a ${Money.format(balance)}") },
                 modifier = modifier,
             )
             Tab.AJUSTES -> SettingsScreen(
