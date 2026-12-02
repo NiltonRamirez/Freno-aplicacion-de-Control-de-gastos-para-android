@@ -26,6 +26,7 @@ import co.freno.app.ui.components.formatDay
 import co.freno.app.ui.theme.DeficitRed
 import co.freno.core.BudgetCalculator
 import co.freno.core.InvestmentCalculator
+import co.freno.core.ReportBuilder
 import co.freno.core.LifeLevel
 import co.freno.core.Money
 import co.freno.core.MonthBudget
@@ -37,6 +38,8 @@ fun HomeScreen(
     onOpenMovements: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenInvestments: () -> Unit,
+    /** Abre los reportes: "" = lista, "yyyy-MM" = ese reporte. */
+    onOpenReports: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val budget = state.budget
@@ -92,6 +95,7 @@ fun HomeScreen(
         }
         DailyLifeCard(budget)
         MonthCard(budget)
+        ReportsCard(state, onOpenReports)
         if (state.avoidedThisMonth > 0) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp)) {
@@ -102,6 +106,28 @@ fun HomeScreen(
         }
         // Espacio para que el botón flotante no tape la última tarjeta.
         Spacer(Modifier.height(72.dp))
+    }
+}
+
+@Composable
+private fun ReportsCard(state: AppUiState, onOpenReports: (String) -> Unit) {
+    val latest = state.reports.firstOrNull()
+    // Reporte "nuevo": el del mes anterior, durante los primeros 7 días del mes.
+    val isFresh = latest != null && latest.month == state.today.minusMonths(1).toString().take(7) && state.today.dayOfMonth <= 7
+    Card(Modifier.fillMaxWidth().clickable { onOpenReports(if (isFresh) latest!!.month else "") }) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                if (isFresh) "Tu reporte de ${ReportBuilder.monthName(latest!!.month).substringBefore(" de")} está listo"
+                else "Reportes mensuales",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                if (isFresh) ReportBuilder.highlights(latest!!).first()
+                else "Mira cómo va este mes y los reportes de meses anteriores.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
     }
 }
 

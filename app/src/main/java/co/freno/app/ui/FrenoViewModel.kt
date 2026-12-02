@@ -91,7 +91,10 @@ class FrenoViewModel(private val app: Application, private val repo: FrenoReposi
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     init {
-        viewModelScope.launch { repo.seedIfEmpty() }
+        viewModelScope.launch {
+            repo.seedIfEmpty()
+            runCatching { repo.closePreviousMonthIfNeeded() }
+        }
     }
 
     private fun io(block: suspend () -> Unit) {

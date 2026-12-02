@@ -38,11 +38,13 @@ data class Backup(
     /** Desde el formato 2. */
     val investments: List<Investment> = emptyList(),
     val investmentMovements: List<InvestmentMovement> = emptyList(),
+    /** Desde el formato 3. */
+    val monthlyReports: List<MonthlyReport> = emptyList(),
 ) {
     companion object {
         const val APP_ID = "freno"
-        /** 1: v1.3 · 2: v1.4 (inversiones). */
-        const val CURRENT_FORMAT = 2
+        /** 1: v1.3 · 2: v1.4 (inversiones) · 3: v1.5 (reportes mensuales). */
+        const val CURRENT_FORMAT = 3
     }
 }
 
@@ -88,6 +90,7 @@ object BackupCodec {
         unique(b.extraIncomes, "ingresos") { it.id }
         unique(b.investments, "inversiones") { it.id }
         unique(b.investmentMovements, "movimientos de inversión") { it.id }
+        unique(b.monthlyReports, "reportes") { it.month }
         if (b.investments.any { it.balance < 0 }) fail("La copia tiene inversiones con saldo negativo.")
         if (b.expenses.any { it.amount < 0 } || b.extraIncomes.any { it.amount < 0 }) {
             fail("La copia tiene montos negativos.")

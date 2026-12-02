@@ -8,11 +8,13 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import co.freno.app.ui.BackupActions
 import co.freno.app.ui.FrenoRoot
 import co.freno.app.ui.FrenoViewModel
+import co.freno.app.ui.reports.ReportPdf
 import co.freno.app.ui.theme.FrenoTheme
 
 class MainActivity : ComponentActivity() {
@@ -42,7 +44,10 @@ class MainActivity : ComponentActivity() {
                         override fun noticeShown() = vm.noticeShown()
                     }
                 }
-                FrenoRoot(state, vm, backup, backupActions)
+                val context = LocalContext.current
+                FrenoRoot(state, vm, backup, backupActions, onShareReport = { report ->
+                    runCatching { ReportPdf.share(context, report) }
+                })
             }
         }
     }

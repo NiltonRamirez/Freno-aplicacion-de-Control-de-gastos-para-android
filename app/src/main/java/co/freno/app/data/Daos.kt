@@ -182,3 +182,21 @@ interface InvestmentDao {
     @Query("DELETE FROM investment_movements")
     suspend fun deleteAllMovements()
 }
+
+@Dao
+interface ReportDao {
+    @Query("SELECT * FROM monthly_reports ORDER BY month DESC")
+    fun observeAll(): Flow<List<MonthlyReportEntity>>
+
+    @Query("SELECT * FROM monthly_reports ORDER BY month DESC")
+    suspend fun getAll(): List<MonthlyReportEntity>
+
+    @Upsert
+    suspend fun upsert(item: MonthlyReportEntity)
+
+    @Upsert
+    suspend fun upsertAll(items: List<MonthlyReportEntity>)
+
+    @Query("DELETE FROM monthly_reports")
+    suspend fun deleteAll()
+}

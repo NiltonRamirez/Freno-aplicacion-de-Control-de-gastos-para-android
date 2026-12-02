@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import co.freno.app.ui.home.HomeScreen
 import co.freno.app.ui.investments.InvestmentsScreen
+import co.freno.app.ui.reports.ReportsScreen
 import co.freno.app.ui.movements.MovementsScreen
 import co.freno.app.ui.settings.SettingsScreen
 import co.freno.app.ui.spend.SpendSheet
@@ -42,6 +43,7 @@ import co.freno.app.ui.theme.DeficitRed
 import co.freno.core.BOGOTA
 import co.freno.core.ExpenseStatus
 import co.freno.core.Money
+import co.freno.core.MonthlyReport
 import kotlinx.coroutines.launch
 import java.time.ZonedDateTime
 
@@ -53,9 +55,18 @@ private enum class Tab(val label: String, val icon: ImageVector) {
 }
 
 @Composable
-fun FrenoRoot(state: AppUiState?, actions: FrenoActions, backup: BackupUiState, backupActions: BackupActions) {
+fun FrenoRoot(
+    state: AppUiState?,
+    actions: FrenoActions,
+    backup: BackupUiState,
+    backupActions: BackupActions,
+    onShareReport: (MonthlyReport) -> Unit,
+) {
     var tab by rememberSaveable { mutableStateOf(Tab.INICIO) }
     var showSpend by rememberSaveable { mutableStateOf(false) }
+    // Reportes se abren encima de las pestañas; el valor es el mes a mostrar ("" = lista).
+    var reportsMonth by rememberSaveable { mutableStateOf<String?>(null) }
+    PlatformBackHandler(enabled = reportsMonth != null) { reportsMonth = null }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     fun say(text: String) {
@@ -86,7 +97,7 @@ fun FrenoRoot(state: AppUiState?, actions: FrenoActions, backup: BackupUiState, 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
-            if (state != null && (tab == Tab.INICIO || tab == Tab.MOVIMIENTOS)) {
+            if (state != null && reportsMonth == null && (tab == Tab.INICIO || tab == Tab.MOVIMIENTOS)) {
                 ExtendedFloatingActionButton(onClick = { showSpend = true }, modifier = Modifier.height(64.dp)) {
                     Text("Quiero gastar", style = MaterialTheme.typography.titleMedium)
                 }
@@ -97,7 +108,7 @@ fun FrenoRoot(state: AppUiState?, actions: FrenoActions, backup: BackupUiState, 
                 Tab.entries.forEach { t ->
                     NavigationBarItem(
                         selected = tab == t,
-                        onClick = { tab = t },
+                        onClick = { tab = t; reportsMonth = null },
                         icon = { Icon(t.icon, contentDescription = null) },
                         label = { Text(t.label) },
                     )
@@ -112,6 +123,16 @@ fun FrenoRoot(state: AppUiState?, actions: FrenoActions, backup: BackupUiState, 
             return@Scaffold
         }
         val modifier = Modifier.padding(padding)
+        reportsMonth?.let { month ->
+            ReportsScreen(
+                state = state,
+                onClose = { reportsMonth = null },
+                onShare = onShareReport,
+                modifier = modifier,
+                initialMonth = month.ifEmpty { null },
+            )
+            return@Scaffold
+        }
         when (tab) {
             Tab.INICIO -> {
                 val now = ZonedDateTime.now(BOGOTA)
@@ -124,6 +145,7 @@ fun FrenoRoot(state: AppUiState?, actions: FrenoActions, backup: BackupUiState, 
                     onOpenMovements = { tab = Tab.MOVIMIENTOS },
                     onOpenSettings = { tab = Tab.AJUSTES },
                     onOpenInvestments = { tab = Tab.INVERSIONES },
+                    onOpenReports = { month -> reportsMonth = month },
                     modifier = modifier,
                 )
             }

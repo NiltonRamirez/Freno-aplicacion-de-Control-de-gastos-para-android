@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Archivos que la app puede compartir (PDF de reportes). -->
+<paths>
+    <cache-path name="reports" path="reports/" />
+</paths>

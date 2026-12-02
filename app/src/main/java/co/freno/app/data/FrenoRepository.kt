@@ -17,6 +17,7 @@ import co.freno.core.InvestmentCalculator
 import co.freno.core.InvestmentMovement
 import co.freno.core.InvestmentMovementKind
 import co.freno.core.PaymentMethod
+import co.freno.core.ReportBuilder
 import co.freno.core.Seed
 import co.freno.core.todayInBogota
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -73,6 +74,7 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
         val debts: List<Debt>,
         val goals: List<co.freno.core.Goal>,
         val investments: List<Investment>,
+        val createdOn: LocalDate,
     )
 
     /** Estado completo de la interfaz, recalculado cada vez que cambia algún dato. */
@@ -92,15 +94,19 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
                 debts.map { it.toDomain() },
                 goals.map { it.toDomain() },
                 investments.map { it.toDomain() },
+                runCatching { LocalDate.parse(settings.createdAt.take(10)) }.getOrDefault(today),
             )
         }
+        val withReports = combine(config, db.reportDao().observeAll()) { c, reports ->
+            c to reports.mapNotNull { runCatching { it.toDomain() }.getOrNull() }
+        }
         combine(
-            config,
+            withReports,
             db.expenseDao().observeMonthAndPaused(monthPrefix),
             db.extraIncomeDao().observeMonth(monthPrefix),
             lastBackup,
             db.investmentDao().observeMovementsMonth(monthPrefix),
-        ) { c, expenseRows, incomeRows, backupDate, movementRows ->
+        ) { (c, reports), expenseRows, incomeRows, backupDate, movementRows ->
             val all = expenseRows.map { it.toDomain() }
             val monthExpenses = all.filter { it.date.startsWith(monthPrefix) }
             val incomes = incomeRows.map { it.toDomain() }
@@ -114,6 +120,8 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
                 pausedExpenses = all.filter { it.status == ExpenseStatus.PAUSADO }.sortedBy { it.pausedUntil },
                 extraIncomes = incomes,
                 investments = c.investments,
+                reports = reports,
+                appCreatedOn = c.createdOn,
                 investmentMovements = movementRows.map { it.toDomain() },
                 lastBackupDate = backupDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
                 budget = BudgetCalculator.compute(
@@ -178,6 +186,35 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
         db.categoryDao().upsert(CategoryEntity.from(withId))
     }
 
+    /**
+     * Cierra el mes anterior: si la app ya se usaba ese mes y no tiene reporte, lo genera y lo guarda.
+     * Se llama al abrir la app, así que el 1 de cada mes aparece el reporte del mes que terminó.
+     */
+    suspend fun closePreviousMonthIfNeeded() {
+        db.withTransaction {
+            val settings = db.settingsDao().get() ?: return@withTransaction
+            val today = todayInBogota()
+            val createdOn = runCatching { LocalDate.parse(settings.createdAt.take(10)) }.getOrDefault(today)
+            val saved = db.reportDao().getAll().map { it.toDomain() }
+            val month = ReportBuilder.monthToClose(today, createdOn, saved.map { it.month }.toSet()) ?: return@withTransaction
+            val report = ReportBuilder.build(
+                month = month,
+                generatedAt = nowIso(),
+                partial = false,
+                monthlyIncome = settings.monthlyIncome,
+                categories = db.categoryDao().getAll().map { it.toDomain() },
+                debts = db.debtDao().getAll().map { it.toDomain() },
+                goals = db.goalDao().getAll().map { it.toDomain() },
+                expenses = db.expenseDao().getAll().map { it.toDomain() },
+                extraIncomes = db.extraIncomeDao().getAll().map { it.toDomain() },
+                investments = db.investmentDao().getAll().map { it.toDomain() },
+                investmentMovements = db.investmentDao().getAllMovements().map { it.toDomain() },
+                previous = saved.firstOrNull { it.month < month.toString() },
+            )
+            db.reportDao().upsert(MonthlyReportEntity.from(report))
+        }
+    }
+
     /** Copia completa de la base de datos (PLAN.md, sección 8). */
     suspend fun exportBackup(): Backup = db.withTransaction {
         Backup(
@@ -192,6 +229,7 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
             extraIncomes = db.extraIncomeDao().getAll().map { it.toDomain() },
             investments = db.investmentDao().getAll().map { it.toDomain() },
             investmentMovements = db.investmentDao().getAllMovements().map { it.toDomain() },
+            monthlyReports = db.reportDao().getAll().map { it.toDomain() },
         )
     }
 
@@ -208,6 +246,7 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
             db.extraIncomeDao().deleteAll()
             db.investmentDao().deleteAllMovements()
             db.investmentDao().deleteAll()
+            db.reportDao().deleteAll()
             db.debtDao().deleteAllPayments()
             db.goalDao().deleteAllContributions()
             db.debtDao().deleteAll()
@@ -225,6 +264,7 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
             db.extraIncomeDao().insertAll(b.extraIncomes.map(ExtraIncomeEntity::from))
             db.investmentDao().upsertAll(b.investments.map(InvestmentEntity::from))
             db.investmentDao().insertMovements(b.investmentMovements.map(InvestmentMovementEntity::from))
+            db.reportDao().upsertAll(b.monthlyReports.map(MonthlyReportEntity::from))
         }
     }
 

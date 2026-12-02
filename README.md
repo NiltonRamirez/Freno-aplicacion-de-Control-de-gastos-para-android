@@ -33,7 +33,8 @@ Vitest → JUnit, `date-fns-tz` → `java.time` con `America/Bogota`.
 - **Ajustes**: ingreso y horas de trabajo, gastos fijos y categorías (agregar, editar, quitar) y deudas: agregar tarjetas o créditos, editar saldo, pago, cargos y tasa, y eliminarlas al saldarlas.
 - **Copia de seguridad**: Ajustes → Exportar copia (archivo `freno-backup-AAAA-MM-DD.json`, se puede guardar en Drive) e Importar copia (muestra un resumen y pide confirmación antes de reemplazar). Aviso en el Inicio si pasan más de 14 días sin copia.
 - **Inversiones**: cajitas (disponibles siempre) y CDT (bloqueados hasta su vencimiento) con tasa EA, rendimiento aprox. diario y mensual, lo que recibes al vencer un CDT con la retención del 4 % aparte, aviso en el Inicio 7 días antes del vencimiento, mover saldos entre tu cuenta, cajitas y CDT (no cuenta como gasto ni ingreso) y patrimonio neto.
-- Base de datos v4 con migraciones desde v1, v2 y v3: al reinstalar no se pierden los datos.
+- **Reporte mensual**: el 1 de cada mes, al abrir la app, se guarda el reporte del mes que terminó (ingresos, gastos por categoría, lo que el freno te evitó, deudas, intereses pagados frente a ganados y patrimonio neto). También hay una vista parcial del mes en curso y se puede compartir en PDF.
+- Base de datos v5 con migraciones desde v1 a v4: al reinstalar no se pierden los datos.
 
 ## Pendiente (Fase 1)
 

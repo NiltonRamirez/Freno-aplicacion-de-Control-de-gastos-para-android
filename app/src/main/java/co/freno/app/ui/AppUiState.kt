@@ -13,8 +13,11 @@ import co.freno.core.InvestmentCalculator
 import co.freno.core.InvestmentMovement
 import co.freno.core.InvestmentSummary
 import co.freno.core.MonthBudget
+import co.freno.core.MonthlyReport
+import co.freno.core.ReportBuilder
 import co.freno.core.PaymentMethod
 import java.time.LocalDate
+import java.time.YearMonth
 
 data class UserSettings(
     val monthlyIncome: Long,
@@ -38,6 +41,9 @@ data class AppUiState(
     val investments: List<Investment> = emptyList(),
     /** Movimientos de inversión de este mes. */
     val investmentMovements: List<InvestmentMovement> = emptyList(),
+    /** Reportes mensuales guardados, del más reciente al más viejo. */
+    val reports: List<MonthlyReport> = emptyList(),
+    val appCreatedOn: LocalDate = today,
     /** Última copia de seguridad exportada, o null si nunca se ha hecho. */
     val lastBackupDate: LocalDate? = null,
     val budget: MonthBudget,
@@ -58,6 +64,22 @@ data class AppUiState(
     val activeInvestments: List<Investment> get() = investments.filterNot { it.archived }
     val investmentSummary: InvestmentSummary get() = InvestmentCalculator.summary(investments, debts, today)
     val maturingSoon: List<Investment> get() = InvestmentCalculator.maturingSoon(investments, today)
+
+    /** Reporte parcial del mes en curso, calculado al vuelo (no se guarda). */
+    fun currentMonthReport(): MonthlyReport = ReportBuilder.build(
+        month = YearMonth.from(today),
+        generatedAt = today.toString(),
+        partial = true,
+        monthlyIncome = settings.monthlyIncome,
+        categories = categories,
+        debts = debts,
+        goals = goals,
+        expenses = monthExpenses,
+        extraIncomes = extraIncomes,
+        investments = investments,
+        investmentMovements = investmentMovements,
+        previous = reports.firstOrNull { it.month < YearMonth.from(today).toString() },
+    )
 
     fun investmentName(id: String?): String =
         if (id == null) "Tu cuenta" else investments.firstOrNull { it.id == id }?.name ?: "Inversión"

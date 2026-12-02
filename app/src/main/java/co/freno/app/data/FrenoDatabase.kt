@@ -23,8 +23,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ExtraIncomeEntity::class,
         InvestmentEntity::class,
         InvestmentMovementEntity::class,
+        MonthlyReportEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 abstract class FrenoDatabase : RoomDatabase() {
@@ -35,6 +36,7 @@ abstract class FrenoDatabase : RoomDatabase() {
     abstract fun expenseDao(): ExpenseDao
     abstract fun extraIncomeDao(): ExtraIncomeDao
     abstract fun investmentDao(): InvestmentDao
+    abstract fun reportDao(): ReportDao
 
     companion object {
         /** v2: tabla de ingresos extra. */
@@ -74,9 +76,19 @@ abstract class FrenoDatabase : RoomDatabase() {
             }
         }
 
+        /** v5: reportes mensuales guardados. Solo crea una tabla nueva. */
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `monthly_reports` (`month` TEXT NOT NULL, `generatedAt` TEXT NOT NULL, " +
+                        "`json` TEXT NOT NULL, PRIMARY KEY(`month`))",
+                )
+            }
+        }
+
         fun build(context: Context): FrenoDatabase =
             Room.databaseBuilder(context, FrenoDatabase::class.java, "freno.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .build()
     }
 }

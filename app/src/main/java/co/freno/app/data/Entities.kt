@@ -19,6 +19,8 @@ import co.freno.core.Investment
 import co.freno.core.InvestmentMovement
 import co.freno.core.InvestmentMovementKind
 import co.freno.core.InvestmentType
+import co.freno.core.MonthlyReport
+import co.freno.core.ReportBuilder
 import co.freno.core.PaymentMethod
 
 // Tablas de Room (PLAN.md, sección 4). Montos en pesos enteros; fechas ISO en hora de Bogotá.
@@ -255,5 +257,19 @@ data class InvestmentMovementEntity(
     companion object {
         fun from(m: InvestmentMovement) =
             InvestmentMovementEntity(m.id, m.kind.name.lowercase(), m.fromId, m.toId, m.amount, m.date, m.note)
+    }
+}
+
+/** Reporte mensual guardado como JSON (foto del mes al momento de cerrarlo). */
+@Entity(tableName = "monthly_reports")
+data class MonthlyReportEntity(
+    @PrimaryKey val month: String,
+    val generatedAt: String,
+    val json: String,
+) {
+    fun toDomain(): MonthlyReport = ReportBuilder.decode(json)
+
+    companion object {
+        fun from(r: MonthlyReport) = MonthlyReportEntity(r.month, r.generatedAt, ReportBuilder.encode(r))
     }
 }
