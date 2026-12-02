@@ -1,0 +1,137 @@
+package co.freno.app.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
+import co.freno.app.ui.home.HomeScreen
+import co.freno.app.ui.movements.MovementsScreen
+import co.freno.app.ui.settings.SettingsScreen
+import co.freno.app.ui.spend.SpendSheet
+import co.freno.core.BOGOTA
+import co.freno.core.ExpenseStatus
+import co.freno.core.Money
+import kotlinx.coroutines.launch
+import java.time.ZonedDateTime
+
+private enum class Tab(val label: String, val icon: ImageVector) {
+    INICIO("Inicio", Icons.Filled.Home),
+    MOVIMIENTOS("Movimientos", Icons.AutoMirrored.Filled.List),
+    AJUSTES("Ajustes", Icons.Filled.Settings),
+}
+
+@Composable
+fun FrenoRoot(state: AppUiState?, actions: FrenoActions) {
+    var tab by rememberSaveable { mutableStateOf(Tab.INICIO) }
+    var showSpend by rememberSaveable { mutableStateOf(false) }
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    fun say(text: String) {
+        scope.launch { snackbar.showSnackbar(text) }
+    }
+
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
+        floatingActionButton = {
+            if (state != null && tab != Tab.AJUSTES) {
+                ExtendedFloatingActionButton(onClick = { showSpend = true }, modifier = Modifier.height(64.dp)) {
+                    Text("Quiero gastar", style = MaterialTheme.typography.titleMedium)
+                }
+            }
+        },
+        bottomBar = {
+            NavigationBar {
+                Tab.entries.forEach { t ->
+                    NavigationBarItem(
+                        selected = tab == t,
+                        onClick = { tab = t },
+                        icon = { Icon(t.icon, contentDescription = null) },
+                        label = { Text(t.label) },
+                    )
+                }
+            }
+        },
+    ) { padding ->
+        if (state == null) {
+            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+            return@Scaffold
+        }
+        val modifier = Modifier.padding(padding)
+        when (tab) {
+            Tab.INICIO -> {
+                val now = ZonedDateTime.now(BOGOTA)
+                val ready = state.pausedExpenses.count { e ->
+                    e.pausedUntil?.let { runCatching { !ZonedDateTime.parse(it).isAfter(now) }.getOrDefault(true) } ?: true
+                }
+                HomeScreen(state, ready, onOpenMovements = { tab = Tab.MOVIMIENTOS }, modifier = modifier)
+            }
+            Tab.MOVIMIENTOS -> MovementsScreen(
+                state = state,
+                onAddIncome = { amount, note ->
+                    actions.addExtraIncome(amount, note)
+                    say("Ingreso de ${Money.format(amount)} anotado")
+                },
+                onDeleteIncome = { actions.deleteExtraIncome(it); say("Ingreso borrado") },
+                onUpdateExpense = { actions.updateExpense(it); say("Gasto actualizado") },
+                onDeleteExpense = { actions.deleteExpense(it); say("Gasto eliminado") },
+                onResolvePaused = { e, buy ->
+                    actions.resolvePaused(e, buy)
+                    say(if (buy) "Compra registrada" else "Bien hecho: no gastaste ${Money.format(e.amount)}")
+                },
+                modifier = modifier,
+            )
+            Tab.AJUSTES -> SettingsScreen(
+                state = state,
+                onSaveSettings = { actions.updateSettings(it); say("Ingreso guardado") },
+                onSaveCategory = { actions.saveCategory(it); say("${it.name} guardado") },
+                onSaveDebt = { actions.saveDebt(it); say("${it.name} guardada") },
+                modifier = modifier,
+            )
+        }
+
+        if (showSpend) {
+            SpendSheet(
+                state = state,
+                onDismiss = { showSpend = false },
+                onDecide = { amount, categoryId, method, note, status ->
+                    actions.registerExpense(amount, categoryId, method, note, status)
+                    showSpend = false
+                    say(
+                        when (status) {
+                            ExpenseStatus.CONFIRMADO -> "Gasto de ${Money.format(amount)} registrado"
+                            ExpenseStatus.PAUSADO -> "En pausa 24 h. Lo encuentras en Movimientos."
+                            ExpenseStatus.DESCARTADO -> "Bien hecho: no gastaste ${Money.format(amount)}"
+                        },
+                    )
+                },
+            )
+        }
+    }
+}

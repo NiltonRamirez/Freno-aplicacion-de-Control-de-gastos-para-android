@@ -1,0 +1,142 @@
+package co.freno.app.ui.home
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import co.freno.app.ui.AppUiState
+import co.freno.app.ui.components.LifeBar
+import co.freno.app.ui.theme.DeficitRed
+import co.freno.core.BudgetCalculator
+import co.freno.core.LifeLevel
+import co.freno.core.Money
+import co.freno.core.MonthBudget
+
+@Composable
+fun HomeScreen(state: AppUiState, pausedReady: Int, onOpenMovements: () -> Unit, modifier: Modifier = Modifier) {
+    val budget = state.budget
+    Column(
+        modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Text("Freno", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        if (budget.isRescueMode) RescueBanner(budget)
+        if (pausedReady > 0) {
+            Card(Modifier.fillMaxWidth().clickable(onClick = onOpenMovements)) {
+                Text(
+                    if (pausedReady == 1) "1 compra en pausa espera tu decisión. Toca para decidir."
+                    else "$pausedReady compras en pausa esperan tu decisión. Toca para decidir.",
+                    modifier = Modifier.padding(16.dp),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+            }
+        }
+        DailyLifeCard(budget)
+        MonthCard(budget)
+        if (state.avoidedThisMonth > 0) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp)) {
+                    Text("Dinero que no gastaste este mes", style = MaterialTheme.typography.labelLarge)
+                    Text(Money.format(state.avoidedThisMonth), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        // Espacio para que el botón flotante no tape la última tarjeta.
+        Spacer(Modifier.height(72.dp))
+    }
+}
+
+@Composable
+private fun RescueBanner(budget: MonthBudget) {
+    Card(colors = CardDefaults.cardColors(containerColor = DeficitRed, contentColor = Color.White)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Modo rescate", style = MaterialTheme.typography.labelLarge)
+            Text(
+                "Tus compromisos superan tu ingreso en ${Money.format(budget.deficit)}",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text("Todo gasto variable pasa por el freno.", style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+@Composable
+private fun DailyLifeCard(budget: MonthBudget) {
+    val level = BudgetCalculator.lifeLevel(budget)
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Vida de hoy", style = MaterialTheme.typography.labelLarge)
+            if (level == LifeLevel.EN_ROJO) {
+                Text("En rojo", style = MaterialTheme.typography.labelLarge, color = DeficitRed)
+                Text(
+                    "-" + Money.format(-budget.lifeToday),
+                    style = MaterialTheme.typography.displayMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = DeficitRed,
+                )
+            } else {
+                Text(Money.format(budget.lifeToday), style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold)
+            }
+            LifeBar(budget)
+            Text(
+                "Presupuesto de hoy ${Money.format(budget.dailyBudget)} · gastado ${Money.format(budget.spentToday)}",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+    }
+}
+
+@Composable
+private fun MonthCard(budget: MonthBudget) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Este mes", style = MaterialTheme.typography.labelLarge)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Restante")
+                Text(
+                    Money.format(budget.remainingMonth),
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (budget.remainingMonth < 0) DeficitRed else Color.Unspecified,
+                )
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Días que faltan")
+                Text("${budget.daysRemaining}", fontWeight = FontWeight.SemiBold)
+            }
+            Line("Ingreso", budget.income)
+            if (budget.extraIncome > 0) Line("Ingresos extra", budget.extraIncome)
+            Line("Gastos fijos", -budget.fixedCommitments)
+            Line("Pagos de deudas", -budget.debtPayments)
+            Line("Ahorro planeado", -budget.plannedSavings)
+            Line("Gastado (variable)", -budget.variableSpent)
+        }
+    }
+}
+
+@Composable
+private fun Line(label: String, amount: Long) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, style = MaterialTheme.typography.bodyMedium)
+        Text(Money.format(amount), style = MaterialTheme.typography.bodyMedium)
+    }
+}

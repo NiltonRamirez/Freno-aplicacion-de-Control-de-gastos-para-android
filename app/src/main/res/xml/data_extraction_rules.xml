@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- La copia de seguridad será manual (exportar JSON, PLAN.md sección 8), así que no se sube nada a la nube. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="root" />
+        <exclude domain="database" />
+        <exclude domain="sharedpref" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="database" />
+    </device-transfer>
+</data-extraction-rules>

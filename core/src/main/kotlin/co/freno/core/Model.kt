@@ -1,0 +1,70 @@
+package co.freno.core
+
+// Modelo de dominio de Freno (PLAN.md, sección 4).
+// Todos los montos son pesos colombianos enteros (Long). Nunca se usan decimales para dinero.
+
+enum class CategoryKind { FIJO, VARIABLE }
+
+data class Category(
+    val id: String,
+    val name: String,
+    val icon: String,
+    val kind: CategoryKind,
+    val monthlyBudget: Long,
+    val archived: Boolean = false,
+)
+
+enum class DebtKind { TARJETA, CREDITO }
+
+data class Debt(
+    val id: String,
+    val name: String,
+    val kind: DebtKind,
+    val balance: Long,
+    val initialBalance: Long,
+    val monthlyPayment: Long,
+    val monthlyFees: Long,
+    /** Tasa efectiva mensual. Null hasta que el usuario la copie de su extracto. */
+    val rateEM: Double? = null,
+    /** Fecha final (ISO yyyy-MM-dd) para créditos a plazo fijo. */
+    val endDate: String? = null,
+    val isMom: Boolean = false,
+)
+
+data class Goal(
+    val id: String,
+    val name: String,
+    val target: Long,
+    val saved: Long,
+    val monthlyPlan: Long,
+)
+
+sealed interface PaymentMethod {
+    data object Efectivo : PaymentMethod
+    data object Debito : PaymentMethod
+    data class Tarjeta(val debtId: String, val installments: Int) : PaymentMethod
+}
+
+enum class ExpenseStatus { CONFIRMADO, PAUSADO, DESCARTADO }
+
+data class Expense(
+    val id: String,
+    val amount: Long,
+    val categoryId: String,
+    val method: PaymentMethod,
+    val note: String? = null,
+    /** Fecha del gasto (ISO yyyy-MM-dd, hora de Bogotá). */
+    val date: String,
+    val status: ExpenseStatus,
+    val pausedUntil: String? = null,
+    val createdAt: String,
+)
+
+/** Ingreso adicional (prima, trabajo extra, venta…) que suma al libre del mes en que llega. */
+data class ExtraIncome(
+    val id: String,
+    val amount: Long,
+    /** Fecha en que llegó (ISO yyyy-MM-dd, hora de Bogotá). */
+    val date: String,
+    val note: String? = null,
+)

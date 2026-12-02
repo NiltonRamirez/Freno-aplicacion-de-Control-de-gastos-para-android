@@ -1,0 +1,174 @@
+package co.freno.app.data
+
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.PrimaryKey
+import co.freno.core.Category
+import co.freno.core.CategoryKind
+import co.freno.core.Debt
+import co.freno.core.DebtKind
+import co.freno.core.Expense
+import co.freno.core.ExpenseStatus
+import co.freno.core.ExtraIncome
+import co.freno.core.Goal
+import co.freno.core.PaymentMethod
+
+// Tablas de Room (PLAN.md, sección 4). Montos en pesos enteros; fechas ISO en hora de Bogotá.
+
+@Entity(tableName = "settings")
+data class SettingsEntity(
+    @PrimaryKey val id: String = "main",
+    val monthlyIncome: Long,
+    val payday: Int,
+    val hoursWorkedPerMonth: Int,
+    val savingsProductName: String? = null,
+    val savingsProductRateEA: Double? = null,
+    val savingsProductMinAmount: Long? = null,
+    val savingsProductTermMonths: Int? = null,
+    val onboardingDone: Boolean = false,
+    val createdAt: String,
+)
+
+@Entity(tableName = "categories")
+data class CategoryEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val icon: String,
+    val kind: String, // "fijo" | "variable"
+    val monthlyBudget: Long,
+    val archived: Boolean,
+) {
+    fun toDomain() = Category(id, name, icon, if (kind == "fijo") CategoryKind.FIJO else CategoryKind.VARIABLE, monthlyBudget, archived)
+
+    companion object {
+        fun from(c: Category) = CategoryEntity(
+            c.id, c.name, c.icon, if (c.kind == CategoryKind.FIJO) "fijo" else "variable", c.monthlyBudget, c.archived,
+        )
+    }
+}
+
+@Entity(tableName = "debts")
+data class DebtEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val kind: String, // "tarjeta" | "credito"
+    val balance: Long,
+    val initialBalance: Long,
+    val monthlyPayment: Long,
+    val monthlyFees: Long,
+    val rateEM: Double?,
+    val endDate: String?,
+    val isMom: Boolean,
+) {
+    fun toDomain() = Debt(
+        id, name, if (kind == "tarjeta") DebtKind.TARJETA else DebtKind.CREDITO,
+        balance, initialBalance, monthlyPayment, monthlyFees, rateEM, endDate, isMom,
+    )
+
+    companion object {
+        fun from(d: Debt) = DebtEntity(
+            d.id, d.name, if (d.kind == DebtKind.TARJETA) "tarjeta" else "credito",
+            d.balance, d.initialBalance, d.monthlyPayment, d.monthlyFees, d.rateEM, d.endDate, d.isMom,
+        )
+    }
+}
+
+@Entity(tableName = "debt_payments", indices = [Index("debtId")])
+data class DebtPaymentEntity(
+    @PrimaryKey val id: String,
+    val debtId: String,
+    val amount: Long,
+    val date: String,
+    val extra: Boolean,
+)
+
+@Entity(tableName = "goals")
+data class GoalEntity(
+    @PrimaryKey val id: String, // "emergencia" | "producto"
+    val name: String,
+    val target: Long,
+    val saved: Long,
+    val monthlyPlan: Long,
+) {
+    fun toDomain() = Goal(id, name, target, saved, monthlyPlan)
+
+    companion object {
+        fun from(g: Goal) = GoalEntity(g.id, g.name, g.target, g.saved, g.monthlyPlan)
+    }
+}
+
+@Entity(tableName = "goal_contributions", indices = [Index("goalId")])
+data class GoalContributionEntity(
+    @PrimaryKey val id: String,
+    val goalId: String,
+    val amount: Long,
+    val date: String,
+)
+
+@Entity(tableName = "expenses", indices = [Index("date"), Index("status")])
+data class ExpenseEntity(
+    @PrimaryKey val id: String,
+    val amount: Long,
+    val categoryId: String,
+    val methodType: String, // "efectivo" | "debito" | "tarjeta"
+    val methodDebtId: String?,
+    val methodInstallments: Int?,
+    val note: String?,
+    val date: String,
+    val status: String, // "confirmado" | "pausado" | "descartado"
+    val pausedUntil: String?,
+    val createdAt: String,
+) {
+    fun toDomain() = Expense(
+        id = id,
+        amount = amount,
+        categoryId = categoryId,
+        method = when (methodType) {
+            "tarjeta" -> PaymentMethod.Tarjeta(methodDebtId.orEmpty(), methodInstallments ?: 1)
+            "debito" -> PaymentMethod.Debito
+            else -> PaymentMethod.Efectivo
+        },
+        note = note,
+        date = date,
+        status = ExpenseStatus.valueOf(status.uppercase()),
+        pausedUntil = pausedUntil,
+        createdAt = createdAt,
+    )
+
+    companion object {
+        fun from(e: Expense): ExpenseEntity {
+            val m = e.method
+            return ExpenseEntity(
+                id = e.id,
+                amount = e.amount,
+                categoryId = e.categoryId,
+                methodType = when (m) {
+                    is PaymentMethod.Tarjeta -> "tarjeta"
+                    PaymentMethod.Debito -> "debito"
+                    PaymentMethod.Efectivo -> "efectivo"
+                },
+                methodDebtId = (m as? PaymentMethod.Tarjeta)?.debtId,
+                methodInstallments = (m as? PaymentMethod.Tarjeta)?.installments,
+                note = e.note,
+                date = e.date,
+                status = e.status.name.lowercase(),
+                pausedUntil = e.pausedUntil,
+                createdAt = e.createdAt,
+            )
+        }
+    }
+}
+
+@Entity(tableName = "extra_incomes", indices = [Index("date")])
+data class ExtraIncomeEntity(
+    @PrimaryKey val id: String,
+    val amount: Long,
+    val date: String,
+    val note: String?,
+) {
+    fun toDomain() = ExtraIncome(id, amount, date, note)
+
+    companion object {
+        fun from(i: ExtraIncome) = ExtraIncomeEntity(i.id, i.amount, i.date, i.note)
+    }
+}

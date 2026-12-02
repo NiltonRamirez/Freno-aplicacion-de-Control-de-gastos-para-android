@@ -1,0 +1,39 @@
+# Freno (Android)
+
+App nativa en Kotlin + Jetpack Compose que implementa `PLAN.md` en Android
+(Galaxy S25 Ultra, Android 15). Los datos viven solo en el teléfono (Room / SQLite),
+sin permiso de Internet.
+
+## Módulos
+
+| Módulo | Qué contiene |
+|---|---|
+| `core/` | Kotlin puro, sin Android. Modelo de datos, `Money` (formato COP), `BudgetCalculator` (presupuesto del mes, modo rescate) y la semilla. Toda la lógica de dinero va aquí, con pruebas. |
+| `app/` | App Android: base de datos Room, repositorio que precarga la semilla en el primer arranque y la pantalla de Inicio en Compose. |
+
+## Cómo abrirlo
+
+1. Abre esta carpeta en Android Studio (Ladybug o más nuevo). Sincroniza Gradle.
+2. Conecta el S25 Ultra con depuración USB activa y pulsa ▶ Run.
+3. Pruebas de la lógica: `./gradlew :core:test`.
+
+Con la semilla, el Inicio muestra el modo rescate con un déficit de $ 675.968.
+
+## Equivalencias con PLAN.md
+
+El plan original describía una PWA (React + Dexie). En Android se usa:
+React → Jetpack Compose, Dexie/IndexedDB → Room, `src/lib/*.ts` → módulo `core`,
+Vitest → JUnit, `date-fns-tz` → `java.time` con `America/Bogota`.
+
+## Qué hace (v1.1)
+
+- **Inicio**: modo rescate, vida de hoy (baja con cada gasto variable), restante del mes, ingresos extra y "Dinero que no gastaste".
+- **Quiero gastar**: teclado grande, categoría, método (efectivo, débito o cada tarjeta con cuotas) y el freno en vivo con máx. 3 métricas. Botones Pausar 24 h / No lo compro / Confirmar (con "¿Seguro?").
+- **Movimientos**: gastos del mes (toca uno para editar o eliminar), compras en pausa con cuenta regresiva y "¿Todavía lo quieres?", e ingresos extra.
+- **Ajustes**: ingreso y horas de trabajo, gastos fijos y categorías (agregar, editar, quitar) y deudas (saldo, pago, cargos y tasa mensual).
+- Base de datos v2 con migración desde v1: al reinstalar no se pierden los datos.
+
+## Pendiente (Fase 1)
+
+- Rachas con `evaluateDay()`, historial con dona por categoría y exportar/importar copia.
+- Fase 2: XP, jefes (las compras con tarjeta suben el saldo), insignias y retos.

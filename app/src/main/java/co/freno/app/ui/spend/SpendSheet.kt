@@ -1,0 +1,182 @@
+package co.freno.app.ui.spend
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import co.freno.app.ui.AppUiState
+import co.freno.app.ui.components.AmountKeypad
+import co.freno.app.ui.components.CategoryChips
+import co.freno.app.ui.theme.DeficitRed
+import co.freno.core.CategoryKind
+import co.freno.core.ExpenseStatus
+import co.freno.core.ImpactCalculator
+import co.freno.core.Money
+import co.freno.core.PaymentMethod
+
+private val INSTALLMENTS = listOf(1, 2, 3, 6, 12, 24, 36)
+
+/** Hoja "Quiero gastar" con el freno (PLAN.md, secciones 5.4 y 7.2). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SpendSheet(
+    state: AppUiState,
+    onDismiss: () -> Unit,
+    onDecide: (amount: Long, categoryId: String, method: PaymentMethod, note: String?, status: ExpenseStatus) -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val categories = state.activeCategories
+    val defaultCategory = categories.firstOrNull { it.kind == CategoryKind.VARIABLE }?.id ?: categories.firstOrNull()?.id.orEmpty()
+
+    var amountText by rememberSaveable { mutableStateOf("") }
+    var categoryId by rememberSaveable { mutableStateOf(defaultCategory) }
+    // "efectivo", "debito" o el id de la tarjeta.
+    var methodKey by rememberSaveable { mutableStateOf("efectivo") }
+    var installments by rememberSaveable { mutableStateOf(1) }
+    var note by rememberSaveable { mutableStateOf("") }
+    var askConfirm by remember { mutableStateOf(false) }
+
+    val amount = amountText.toLongOrNull() ?: 0L
+    val method: PaymentMethod = when (methodKey) {
+        "efectivo" -> PaymentMethod.Efectivo
+        "debito" -> PaymentMethod.Debito
+        else -> PaymentMethod.Tarjeta(methodKey, installments)
+    }
+    val impact = ImpactCalculator.compute(amount, categoryId, method, state.impactContext())
+    fun decide(status: ExpenseStatus) = onDecide(amount, categoryId, method, note.trim().ifEmpty { null }, status)
+
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("Quiero gastar", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(Money.format(amount), style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold)
+
+            CategoryChips(categories, categoryId) { categoryId = it }
+
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val options = listOf("efectivo" to "💵 Efectivo", "debito" to "🏦 Débito") +
+                    state.cards.map { it.id to "💳 ${it.name}" }
+                items(options, key = { it.first }) { (key, label) ->
+                    FilterChip(
+                        selected = methodKey == key,
+                        onClick = { methodKey = key },
+                        label = { Text(label) },
+                        modifier = Modifier.height(44.dp),
+                    )
+                }
+            }
+            if (method is PaymentMethod.Tarjeta) {
+                Text("Cuotas", style = MaterialTheme.typography.labelLarge)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(INSTALLMENTS) { n ->
+                        FilterChip(
+                            selected = installments == n,
+                            onClick = { installments = n },
+                            label = { Text("$n") },
+                            modifier = Modifier.height(44.dp),
+                        )
+                    }
+                }
+            }
+
+            ImpactPanel(impact.rescueWarning, impact.metrics.map { it.text to it.danger })
+
+            AmountKeypad(amountText) { amountText = it }
+
+            OutlinedTextField(
+                value = note,
+                onValueChange = { note = it.take(80) },
+                label = { Text("Nota (opcional)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            Button(
+                onClick = { decide(ExpenseStatus.PAUSADO) },
+                enabled = amount > 0,
+                modifier = Modifier.fillMaxWidth().height(56.dp),
+            ) { Text("Pausar 24 h", style = MaterialTheme.typography.titleMedium) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(
+                    onClick = { decide(ExpenseStatus.DESCARTADO) },
+                    enabled = amount > 0,
+                    modifier = Modifier.weight(1f).height(48.dp),
+                ) { Text("No lo compro") }
+                TextButton(
+                    onClick = { askConfirm = true },
+                    enabled = amount > 0,
+                    modifier = Modifier.weight(1f).height(48.dp),
+                ) { Text("Confirmar gasto") }
+            }
+        }
+    }
+
+    if (askConfirm) {
+        val categoryName = state.category(categoryId)?.name.orEmpty()
+        AlertDialog(
+            onDismissRequest = { askConfirm = false },
+            title = { Text("¿Seguro?") },
+            text = { Text("Vas a registrar ${Money.format(amount)} en $categoryName con ${state.methodLabel(method)}.") },
+            confirmButton = {
+                TextButton(onClick = { askConfirm = false; decide(ExpenseStatus.CONFIRMADO) }) { Text("Sí, registrar") }
+            },
+            dismissButton = { TextButton(onClick = { askConfirm = false }) { Text("Mejor no") } },
+        )
+    }
+}
+
+@Composable
+private fun ImpactPanel(warning: String?, metrics: List<Pair<String, Boolean>>) {
+    if (warning == null && metrics.isEmpty()) {
+        Text("Escribe el monto para ver su impacto.", style = MaterialTheme.typography.bodyMedium)
+        return
+    }
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (warning != null) {
+                Text(warning, color = DeficitRed, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyLarge)
+            }
+            metrics.forEach { (text, danger) ->
+                Text(
+                    "• $text",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = if (danger) DeficitRed else Color.Unspecified,
+                )
+            }
+        }
+    }
+}
