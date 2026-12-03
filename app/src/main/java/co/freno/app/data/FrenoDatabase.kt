@@ -23,8 +23,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ExtraIncomeEntity::class,
         InvestmentEntity::class,
         InvestmentMovementEntity::class,
+        MonthlyReportEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 abstract class FrenoDatabase : RoomDatabase() {
@@ -35,6 +36,7 @@ abstract class FrenoDatabase : RoomDatabase() {
     abstract fun expenseDao(): ExpenseDao
     abstract fun extraIncomeDao(): ExtraIncomeDao
     abstract fun investmentDao(): InvestmentDao
+    abstract fun reportDao(): ReportDao
 
     companion object {
         /** v2: tabla de ingresos extra. */
@@ -81,9 +83,26 @@ abstract class FrenoDatabase : RoomDatabase() {
             }
         }
 
+        /** v6: reportes mensuales guardados. Solo crea una tabla nueva. */
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `monthly_reports` (`month` TEXT NOT NULL, `generatedAt` TEXT NOT NULL, " +
+                        "`json` TEXT NOT NULL, PRIMARY KEY(`month`))",
+                )
+                // Una versión de prueba anterior de esta rama ya estaba en v5 con los reportes pero sin
+                // esta columna. Si falta, se agrega aquí para que esa instalación tampoco pierda datos.
+                val hasColumn = db.query("PRAGMA table_info(`investments`)").use { c ->
+                    val nameIndex = c.getColumnIndex("name")
+                    generateSequence { if (c.moveToNext()) c.getString(nameIndex) else null }.any { it == "lastAccrualDate" }
+                }
+                if (!hasColumn) db.execSQL("ALTER TABLE `investments` ADD COLUMN `lastAccrualDate` TEXT")
+            }
+        }
+
         fun build(context: Context): FrenoDatabase =
             Room.databaseBuilder(context, FrenoDatabase::class.java, "freno.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                 .build()
     }
 }
