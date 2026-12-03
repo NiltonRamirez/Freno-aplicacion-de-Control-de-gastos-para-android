@@ -29,6 +29,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.Switch
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -61,6 +64,7 @@ fun SpendSheet(
     // "efectivo", "debito" o el id de la tarjeta.
     var methodKey by rememberSaveable { mutableStateOf("efectivo") }
     var installments by rememberSaveable { mutableStateOf(1) }
+    var interestFree by rememberSaveable { mutableStateOf(false) }
     var note by rememberSaveable { mutableStateOf("") }
     var askConfirm by remember { mutableStateOf(false) }
 
@@ -68,7 +72,7 @@ fun SpendSheet(
     val method: PaymentMethod = when (methodKey) {
         "efectivo" -> PaymentMethod.Efectivo
         "debito" -> PaymentMethod.Debito
-        else -> PaymentMethod.Tarjeta(methodKey, installments)
+        else -> PaymentMethod.Tarjeta(methodKey, installments, interestFree)
     }
     val impact = ImpactCalculator.compute(amount, categoryId, method, state.impactContext())
     fun decide(status: ExpenseStatus) = onDecide(amount, categoryId, method, note.trim().ifEmpty { null }, status)
@@ -111,6 +115,7 @@ fun SpendSheet(
                         )
                     }
                 }
+                InterestFreeSwitch(interestFree) { interestFree = it }
             }
 
             ImpactPanel(impact.rescueWarning, impact.metrics.map { it.text to it.danger })
@@ -178,5 +183,21 @@ private fun ImpactPanel(warning: String?, metrics: List<Pair<String, Boolean>>) 
                 )
             }
         }
+    }
+}
+
+/** Interruptor para compras con tarjeta que no cobran intereses (promociones, cuotas sin interés). */
+@Composable
+fun InterestFreeSwitch(checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Sin intereses", style = MaterialTheme.typography.bodyLarge)
+            Text("Promoción o cuotas sin interés", style = MaterialTheme.typography.bodySmall)
+        }
+        Switch(checked = checked, onCheckedChange = onChange)
     }
 }

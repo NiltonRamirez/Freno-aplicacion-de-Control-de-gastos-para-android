@@ -76,7 +76,14 @@ object ImpactCalculator {
         if (method is PaymentMethod.Tarjeta) {
             val debt = ctx.debts.firstOrNull { it.id == method.debtId }
             val rate = debt?.rateEM
-            candidates += if (rate == null) {
+            candidates += if (method.interestFree) {
+                val n = method.installments
+                ImpactMetric(
+                    "tarjeta",
+                    if (n > 1) "Sin intereses: $n cuotas de ${Money.format((amount + n - 1) / n)}"
+                    else "Sin intereses: pagas solo ${Money.format(amount)}",
+                )
+            } else if (rate == null) {
                 ImpactMetric("tarjeta", "Agrega la tasa de tu extracto para ver el costo real")
             } else {
                 val total = Money.round(installment(amount, rate, method.installments) * method.installments)

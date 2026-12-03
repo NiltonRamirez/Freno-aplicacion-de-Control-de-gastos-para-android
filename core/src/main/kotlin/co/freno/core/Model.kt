@@ -56,7 +56,12 @@ sealed interface PaymentMethod {
     data object Debito : PaymentMethod
 
     @Serializable @SerialName("tarjeta")
-    data class Tarjeta(val debtId: String, val installments: Int) : PaymentMethod
+    data class Tarjeta(
+        val debtId: String,
+        val installments: Int,
+        /** Compra sin intereses (promoción o cuotas sin interés): solo se paga el valor de la compra. */
+        val interestFree: Boolean = false,
+    ) : PaymentMethod
 }
 
 enum class ExpenseStatus { CONFIRMADO, PAUSADO, DESCARTADO }

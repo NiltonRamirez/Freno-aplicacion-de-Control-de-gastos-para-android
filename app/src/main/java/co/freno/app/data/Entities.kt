@@ -162,13 +162,15 @@ data class ExpenseEntity(
     val status: String, // "confirmado" | "pausado" | "descartado"
     val pausedUntil: String?,
     val createdAt: String,
+    /** v7: compra con tarjeta sin intereses. */
+    @ColumnInfo(defaultValue = "0") val methodInterestFree: Boolean = false,
 ) {
     fun toDomain() = Expense(
         id = id,
         amount = amount,
         categoryId = categoryId,
         method = when (methodType) {
-            "tarjeta" -> PaymentMethod.Tarjeta(methodDebtId.orEmpty(), methodInstallments ?: 1)
+            "tarjeta" -> PaymentMethod.Tarjeta(methodDebtId.orEmpty(), methodInstallments ?: 1, methodInterestFree)
             "debito" -> PaymentMethod.Debito
             else -> PaymentMethod.Efectivo
         },
@@ -198,6 +200,7 @@ data class ExpenseEntity(
                 status = e.status.name.lowercase(),
                 pausedUntil = e.pausedUntil,
                 createdAt = e.createdAt,
+                methodInterestFree = (m as? PaymentMethod.Tarjeta)?.interestFree ?: false,
             )
         }
     }

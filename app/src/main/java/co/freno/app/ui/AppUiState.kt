@@ -91,7 +91,11 @@ data class AppUiState(
         PaymentMethod.Debito -> "Débito"
         is PaymentMethod.Tarjeta -> {
             val name = debts.firstOrNull { it.id == method.debtId }?.name ?: "Tarjeta"
-            if (method.installments > 1) "$name · ${method.installments} cuotas" else name
+            listOfNotNull(
+                name,
+                if (method.installments > 1) "${method.installments} cuotas" else null,
+                if (method.interestFree) "sin intereses" else null,
+            ).joinToString(" · ")
         }
     }
 

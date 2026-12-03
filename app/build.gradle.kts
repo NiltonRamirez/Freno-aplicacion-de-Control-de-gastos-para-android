@@ -14,8 +14,8 @@ android {
         // Galaxy S25 Ultra trae Android 15 (API 35); minSdk 26 cubre java.time sin desugaring.
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "1.5.0"
+        versionCode = 7
+        versionName = "1.6.0"
     }
 
     buildTypes {
