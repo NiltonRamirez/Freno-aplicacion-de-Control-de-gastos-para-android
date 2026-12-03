@@ -22,8 +22,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import co.freno.app.ui.AppUiState
 import co.freno.app.ui.components.LifeBar
+import co.freno.app.ui.components.formatDay
 import co.freno.app.ui.theme.DeficitRed
 import co.freno.core.BudgetCalculator
+import co.freno.core.InvestmentCalculator
 import co.freno.core.LifeLevel
 import co.freno.core.Money
 import co.freno.core.MonthBudget
@@ -34,6 +36,7 @@ fun HomeScreen(
     pausedReady: Int,
     onOpenMovements: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenInvestments: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val budget = state.budget
@@ -54,6 +57,25 @@ fun HomeScreen(
                     modifier = Modifier.padding(16.dp),
                     style = MaterialTheme.typography.bodyLarge,
                 )
+            }
+        }
+        state.maturingSoon.forEach { cdt ->
+            val days = InvestmentCalculator.daysToMaturity(cdt, state.today) ?: 0
+            val net = InvestmentCalculator.cdtProjection(cdt)?.netAtMaturity
+            Card(Modifier.fillMaxWidth().clickable(onClick = onOpenInvestments)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        if (days == 0L) "Tu ${cdt.name} vence hoy" else "Tu ${cdt.name} vence en $days días",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        "Disponible el ${formatDay(cdt.maturityDate!!)}" +
+                            (net?.let { ". Recibirás aprox. ${Money.format(it)}." } ?: ".") +
+                            " Decide si lo renuevas o a dónde lo mueves.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
             }
         }
         if (state.backupOverdue) {

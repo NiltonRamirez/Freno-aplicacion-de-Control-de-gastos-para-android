@@ -35,10 +35,14 @@ data class Backup(
     val goalContributions: List<GoalContribution> = emptyList(),
     val expenses: List<Expense> = emptyList(),
     val extraIncomes: List<ExtraIncome> = emptyList(),
+    /** Desde el formato 2. */
+    val investments: List<Investment> = emptyList(),
+    val investmentMovements: List<InvestmentMovement> = emptyList(),
 ) {
     companion object {
         const val APP_ID = "freno"
-        const val CURRENT_FORMAT = 1
+        /** 1: v1.3 · 2: v1.4 (inversiones). */
+        const val CURRENT_FORMAT = 2
     }
 }
 
@@ -82,6 +86,9 @@ object BackupCodec {
         unique(b.goals, "metas") { it.id }
         unique(b.expenses, "gastos") { it.id }
         unique(b.extraIncomes, "ingresos") { it.id }
+        unique(b.investments, "inversiones") { it.id }
+        unique(b.investmentMovements, "movimientos de inversión") { it.id }
+        if (b.investments.any { it.balance < 0 }) fail("La copia tiene inversiones con saldo negativo.")
         if (b.expenses.any { it.amount < 0 } || b.extraIncomes.any { it.amount < 0 }) {
             fail("La copia tiene montos negativos.")
         }
@@ -95,6 +102,8 @@ object BackupCodec {
             part(b.debts.count { !it.archived }, "deuda", "deudas"),
             part(b.categories.count { !it.archived }, "categoría", "categorías"),
             part(b.extraIncomes.size, "ingreso extra", "ingresos extra"),
-        ).joinToString(", ")
+        ).plus(
+            b.investments.count { !it.archived }.takeIf { it > 0 }?.let { part(it, "inversión", "inversiones") },
+        ).filterNotNull().joinToString(", ")
     }
 }

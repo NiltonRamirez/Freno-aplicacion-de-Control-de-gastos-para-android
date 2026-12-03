@@ -15,6 +15,10 @@ import co.freno.core.ExpenseStatus
 import co.freno.core.ExtraIncome
 import co.freno.core.Goal
 import co.freno.core.GoalContribution
+import co.freno.core.Investment
+import co.freno.core.InvestmentMovement
+import co.freno.core.InvestmentMovementKind
+import co.freno.core.InvestmentType
 import co.freno.core.PaymentMethod
 
 // Tablas de Room (PLAN.md, sección 4). Montos en pesos enteros; fechas ISO en hora de Bogotá.
@@ -208,5 +212,50 @@ data class ExtraIncomeEntity(
 
     companion object {
         fun from(i: ExtraIncome) = ExtraIncomeEntity(i.id, i.amount, i.date, i.note)
+    }
+}
+
+@Entity(tableName = "investments")
+data class InvestmentEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val institution: String?,
+    val type: String, // "cajita" | "cdt"
+    val balance: Long,
+    val rateEA: Double?,
+    val startDate: String,
+    val maturityDate: String?,
+    val archived: Boolean,
+    /** v5: último día hasta el que se sumó el rendimiento diario de una cajita. */
+    val lastAccrualDate: String? = null,
+) {
+    fun toDomain() = Investment(
+        id, name, institution, if (type == "cdt") InvestmentType.CDT else InvestmentType.CAJITA,
+        balance, rateEA, startDate, maturityDate, archived, lastAccrualDate,
+    )
+
+    companion object {
+        fun from(i: Investment) = InvestmentEntity(
+            i.id, i.name, i.institution, if (i.type == InvestmentType.CDT) "cdt" else "cajita",
+            i.balance, i.rateEA, i.startDate, i.maturityDate, i.archived, i.lastAccrualDate,
+        )
+    }
+}
+
+@Entity(tableName = "investment_movements", indices = [Index("date")])
+data class InvestmentMovementEntity(
+    @PrimaryKey val id: String,
+    val kind: String, // "apertura" | "transferencia" | "rendimiento"
+    val fromId: String?,
+    val toId: String?,
+    val amount: Long,
+    val date: String,
+    val note: String?,
+) {
+    fun toDomain() = InvestmentMovement(id, InvestmentMovementKind.valueOf(kind.uppercase()), fromId, toId, amount, date, note)
+
+    companion object {
+        fun from(m: InvestmentMovement) =
+            InvestmentMovementEntity(m.id, m.kind.name.lowercase(), m.fromId, m.toId, m.amount, m.date, m.note)
     }
 }

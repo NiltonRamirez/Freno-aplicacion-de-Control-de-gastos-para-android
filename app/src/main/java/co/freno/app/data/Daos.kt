@@ -146,3 +146,39 @@ interface ExtraIncomeDao {
     @Query("DELETE FROM extra_incomes")
     suspend fun deleteAll()
 }
+
+@Dao
+interface InvestmentDao {
+    @Query("SELECT * FROM investments ORDER BY type, name")
+    fun observeAll(): Flow<List<InvestmentEntity>>
+
+    @Query("SELECT * FROM investments WHERE id = :id")
+    suspend fun get(id: String): InvestmentEntity?
+
+    @Upsert
+    suspend fun upsert(item: InvestmentEntity)
+
+    @Query("SELECT * FROM investment_movements WHERE date LIKE :monthPrefix || '%' ORDER BY date DESC")
+    fun observeMovementsMonth(monthPrefix: String): Flow<List<InvestmentMovementEntity>>
+
+    @Insert
+    suspend fun insertMovement(item: InvestmentMovementEntity)
+
+    @Query("SELECT * FROM investments")
+    suspend fun getAll(): List<InvestmentEntity>
+
+    @Query("SELECT * FROM investment_movements")
+    suspend fun getAllMovements(): List<InvestmentMovementEntity>
+
+    @Upsert
+    suspend fun upsertAll(items: List<InvestmentEntity>)
+
+    @Insert
+    suspend fun insertMovements(items: List<InvestmentMovementEntity>)
+
+    @Query("DELETE FROM investments")
+    suspend fun deleteAll()
+
+    @Query("DELETE FROM investment_movements")
+    suspend fun deleteAllMovements()
+}
