@@ -12,6 +12,7 @@ import co.freno.app.FrenoApp
 import co.freno.app.data.FrenoRepository
 import co.freno.core.Backup
 import co.freno.core.BackupCodec
+import co.freno.core.CardCharge
 import co.freno.core.Category
 import co.freno.core.InvalidBackupException
 import co.freno.core.Investment
@@ -119,6 +120,10 @@ class FrenoViewModel(private val app: Application, private val repo: FrenoReposi
         result.exceptionOrNull()?.let { e -> _backup.update { it.copy(notice = e.message ?: "No se pudo mover el saldo.") } }
     }
     override fun adjustInvestmentBalance(investmentId: String, bankBalance: Long) = io { repo.adjustToBankBalance(investmentId, bankBalance) }
+    override fun saveCardCharge(charge: CardCharge) = io { repo.saveCardCharge(charge) }
+    override fun deleteCardCharge(id: String) = io { repo.deleteCardCharge(id) }
+    override fun payDebt(debtId: String, amount: Long, date: String) = io { repo.payDebt(debtId, amount, date) }
+    override fun deleteDebtPayment(id: String) = io { repo.deleteDebtPayment(id) }
 
     companion object {
         val Factory: ViewModelProvider.Factory = viewModelFactory {

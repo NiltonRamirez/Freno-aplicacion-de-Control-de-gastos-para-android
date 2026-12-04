@@ -8,6 +8,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -33,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import co.freno.app.ui.cards.CardsScreen
 import co.freno.app.ui.home.HomeScreen
 import co.freno.app.ui.investments.InvestmentsScreen
 import co.freno.app.ui.reports.ReportsScreen
@@ -50,6 +52,7 @@ import java.time.ZonedDateTime
 private enum class Tab(val label: String, val icon: ImageVector) {
     INICIO("Inicio", Icons.Filled.Home),
     MOVIMIENTOS("Movimientos", Icons.AutoMirrored.Filled.List),
+    TARJETAS("Tarjetas", Icons.Filled.ShoppingCart),
     INVERSIONES("Inversiones", Icons.Filled.Star),
     AJUSTES("Ajustes", Icons.Filled.Settings),
 }
@@ -146,9 +149,22 @@ fun FrenoRoot(
                     onOpenSettings = { tab = Tab.AJUSTES },
                     onOpenInvestments = { tab = Tab.INVERSIONES },
                     onOpenReports = { month -> reportsMonth = month },
+                    onOpenCards = { tab = Tab.TARJETAS },
                     modifier = modifier,
                 )
             }
+            Tab.TARJETAS -> CardsScreen(
+                state = state,
+                onSaveCharge = { actions.saveCardCharge(it); say("Cargo guardado") },
+                onDeleteCharge = { actions.deleteCardCharge(it); say("Cargo quitado del historial") },
+                onPay = { debtId, amount, date ->
+                    actions.payDebt(debtId, amount, date)
+                    say("Pago de ${Money.format(amount)} registrado")
+                },
+                onDeletePayment = { actions.deleteDebtPayment(it); say("Pago borrado") },
+                onSaveCard = { actions.saveDebt(it); say("Fechas de ${it.name} guardadas") },
+                modifier = modifier,
+            )
             Tab.MOVIMIENTOS -> MovementsScreen(
                 state = state,
                 onAddIncome = { amount, note ->

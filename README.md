@@ -35,7 +35,8 @@ Vitest → JUnit, `date-fns-tz` → `java.time` con `America/Bogota`.
 - **Inversiones**: cajitas (disponibles siempre) y CDT (bloqueados hasta su vencimiento) con tasa EA, rendimiento diario compuesto que se suma solo a las cajitas (con "Ajustar al banco" para igualar el saldo), lo que recibes al vencer un CDT con la retención del 4 % aparte, aviso en el Inicio 7 días antes del vencimiento, mover saldos entre tu cuenta, cajitas y CDT (no cuenta como gasto ni ingreso) y patrimonio neto.
 - **Reporte mensual**: el 1 de cada mes, al abrir la app, se guarda el reporte del mes que terminó (ingresos, gastos por categoría, lo que el freno te evitó, deudas, intereses pagados frente a ganados y patrimonio neto). También hay una vista parcial del mes en curso y se puede compartir en PDF.
 - **Tarjeta sin intereses**: en Quiero gastar, al elegir una tarjeta, el interruptor "Sin intereses" hace que el freno muestre solo el valor de las cuotas, sin intereses.
-- Base de datos v7 con migraciones desde v1 a v6: al reinstalar no se pierden los datos.
+- **Tarjetas**: cada tarjeta tiene su historial de cargos (valor, fecha, cuotas, con o sin interés) y su día de corte y de pago. Con interés, cada cuota se calcula con la tasa mensual de la tarjeta sobre lo que falta de esa compra (cuota fija); sin interés, el valor se reparte en partes iguales. Muestra el próximo cargo estimado (cuotas, intereses y cuota de manejo), los próximos 6 cortes y lo que falta de cada compra. Las compras con tarjeta en Quiero gastar entran solas al historial y suben el saldo. Registrar un pago baja el saldo y cuenta como gasto del mes.
+- Base de datos v8 con migraciones desde v1 a v7: al reinstalar no se pierden los datos.
 
 ## Pendiente (Fase 1)
 

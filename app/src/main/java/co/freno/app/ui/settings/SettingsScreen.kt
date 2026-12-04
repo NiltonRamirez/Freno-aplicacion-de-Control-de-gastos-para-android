@@ -290,6 +290,8 @@ private fun DebtDialog(debt: Debt, onDismiss: () -> Unit, onSave: (Debt) -> Unit
     var payment by remember { mutableStateOf(if (debt.monthlyPayment > 0) debt.monthlyPayment.toString() else "") }
     var fees by remember { mutableStateOf(if (debt.monthlyFees > 0) debt.monthlyFees.toString() else "") }
     var rate by remember { mutableStateOf(debt.rateEM?.let { formatPercent(it).removeSuffix(" %") }.orEmpty()) }
+    var cutoff by remember { mutableStateOf(debt.cutoffDay?.toString().orEmpty()) }
+    var payDay by remember { mutableStateOf(debt.paymentDay?.toString().orEmpty()) }
     var confirmDelete by remember { mutableStateOf(false) }
 
     fun current(archived: Boolean = debt.archived) = debt.copy(
@@ -299,6 +301,8 @@ private fun DebtDialog(debt: Debt, onDismiss: () -> Unit, onSave: (Debt) -> Unit
         monthlyPayment = payment.toLongOrNull() ?: 0,
         monthlyFees = fees.toLongOrNull() ?: 0,
         rateEM = if (kind == DebtKind.TARJETA) parsePercent(rate) else debt.rateEM,
+        cutoffDay = cutoff.toIntOrNull()?.takeIf { it in 1..31 },
+        paymentDay = payDay.toIntOrNull()?.takeIf { it in 1..31 },
         archived = archived,
     )
 
@@ -333,6 +337,24 @@ private fun DebtDialog(debt: Debt, onDismiss: () -> Unit, onSave: (Debt) -> Unit
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = cutoff,
+                            onValueChange = { cutoff = it.filter(Char::isDigit).take(2) },
+                            label = { Text("Día de corte") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                        OutlinedTextField(
+                            value = payDay,
+                            onValueChange = { payDay = it.filter(Char::isDigit).take(2) },
+                            label = { Text("Día de pago") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
                 if (!isNew) {
                     TextButton(onClick = { confirmDelete = true }) {

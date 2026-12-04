@@ -40,11 +40,13 @@ data class Backup(
     val investmentMovements: List<InvestmentMovement> = emptyList(),
     /** Desde el formato 3. */
     val monthlyReports: List<MonthlyReport> = emptyList(),
+    /** Desde el formato 4: historial de cargos de cada tarjeta. */
+    val cardCharges: List<CardCharge> = emptyList(),
 ) {
     companion object {
         const val APP_ID = "freno"
-        /** 1: v1.3 · 2: v1.4 (inversiones) · 3: v1.5 (reportes mensuales). */
-        const val CURRENT_FORMAT = 3
+        /** 1: v1.3 · 2: v1.4 (inversiones) · 3: v1.5 (reportes mensuales) · 4: v1.7 (historial de tarjetas). */
+        const val CURRENT_FORMAT = 4
     }
 }
 
@@ -91,6 +93,15 @@ object BackupCodec {
         unique(b.investments, "inversiones") { it.id }
         unique(b.investmentMovements, "movimientos de inversión") { it.id }
         unique(b.monthlyReports, "reportes") { it.month }
+        unique(b.cardCharges, "cargos de tarjeta") { it.id }
+        unique(b.debtPayments, "pagos de deudas") { it.id }
+        val debtIds = b.debts.map { it.id }.toSet()
+        if (b.cardCharges.any { it.debtId !in debtIds } || b.debtPayments.any { it.debtId !in debtIds }) {
+            fail("La copia tiene cargos o pagos de una tarjeta que no existe.")
+        }
+        if (b.cardCharges.any { it.amount < 0 || it.installments < 1 || (it.pendingBalance ?: 0) < 0 }) {
+            fail("La copia tiene cargos de tarjeta inválidos.")
+        }
         if (b.investments.any { it.balance < 0 }) fail("La copia tiene inversiones con saldo negativo.")
         if (b.expenses.any { it.amount < 0 } || b.extraIncomes.any { it.amount < 0 }) {
             fail("La copia tiene montos negativos.")
@@ -105,6 +116,8 @@ object BackupCodec {
             part(b.debts.count { !it.archived }, "deuda", "deudas"),
             part(b.categories.count { !it.archived }, "categoría", "categorías"),
             part(b.extraIncomes.size, "ingreso extra", "ingresos extra"),
+        ).plus(
+            b.cardCharges.size.takeIf { it > 0 }?.let { part(it, "cargo de tarjeta", "cargos de tarjeta") },
         ).plus(
             b.investments.count { !it.archived }.takeIf { it > 0 }?.let { part(it, "inversión", "inversiones") },
         ).filterNotNull().joinToString(", ")

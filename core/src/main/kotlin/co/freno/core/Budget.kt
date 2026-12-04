@@ -18,6 +18,7 @@ data class MonthBudget(
     /** Ingresos adicionales registrados este mes. */
     val extraIncome: Long = 0,
     val fixedCommitments: Long,
+    /** Por cada deuda, lo que pagaste este mes o su cuota planeada si pagaste menos. */
     val debtPayments: Long,
     val plannedSavings: Long,
     /** ingreso + extras − fijos − deudas − ahorro. Negativo = déficit (modo rescate). */
@@ -30,6 +31,8 @@ data class MonthBudget(
     val daysRemaining: Int,
     /** Presupuesto del día, calculado con lo que quedaba al empezar el día. */
     val dailyBudget: Long,
+    /** Pagos a tarjetas y créditos registrados este mes. */
+    val debtPaid: Long = 0,
 ) {
     val isRescueMode: Boolean get() = freeMonth < 0
     val deficit: Long get() = if (freeMonth < 0) -freeMonth else 0
@@ -66,11 +69,17 @@ object BudgetCalculator {
         expenses: List<Expense>,
         today: LocalDate,
         extraIncomes: List<ExtraIncome> = emptyList(),
+        payments: List<DebtPayment> = emptyList(),
     ): MonthBudget {
         val month = YearMonth.from(today)
         val active = categories.filterNot { it.archived }
         val fixed = active.filter { it.kind == CategoryKind.FIJO }.sumOf { it.monthlyBudget }
-        val debtPayments = debts.filterNot { it.archived }.sumOf { it.monthlyPayment + it.monthlyFees }
+        // Un pago a una deuda es un gasto del mes: cuenta lo pagado, o la cuota planeada mientras no se pague.
+        val monthPayments = payments.filter { inMonth(it.date, month) }
+        val paidByDebt = monthPayments.groupBy { it.debtId }.mapValues { (_, p) -> p.sumOf { it.amount } }
+        val debtPayments = debts.filterNot { it.archived }.sumOf { maxOf(it.monthlyPayment + it.monthlyFees, paidByDebt[it.id] ?: 0) } +
+            // Pagos a deudas ya eliminadas (por ejemplo, el pago con que se saldó).
+            debts.filter { it.archived }.sumOf { paidByDebt[it.id] ?: 0 }
         val savings = goals.sumOf { it.monthlyPlan }
         val extra = extraIncomes.filter { inMonth(it.date, month) }.sumOf { it.amount }
         val free = income + extra - fixed - debtPayments - savings
@@ -101,6 +110,7 @@ object BudgetCalculator {
             remainingMonth = free - spent,
             daysRemaining = days,
             dailyBudget = daily,
+            debtPaid = monthPayments.sumOf { it.amount },
         )
     }
 
