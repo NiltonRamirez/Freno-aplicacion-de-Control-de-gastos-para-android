@@ -72,6 +72,45 @@ interface DebtDao {
 
     @Query("DELETE FROM debt_payments")
     suspend fun deleteAllPayments()
+
+    @Query("SELECT * FROM debts WHERE id = :id")
+    suspend fun get(id: String): DebtEntity?
+
+    @Query("SELECT * FROM debt_payments ORDER BY date DESC")
+    fun observePayments(): Flow<List<DebtPaymentEntity>>
+
+    @Query("SELECT * FROM debt_payments WHERE id = :id")
+    suspend fun getPayment(id: String): DebtPaymentEntity?
+
+    @Query("DELETE FROM debt_payments WHERE id = :id")
+    suspend fun deletePayment(id: String)
+}
+
+@Dao
+interface CardChargeDao {
+    @Query("SELECT * FROM card_charges ORDER BY date DESC")
+    fun observeAll(): Flow<List<CardChargeEntity>>
+
+    @Query("SELECT * FROM card_charges WHERE id = :id")
+    suspend fun get(id: String): CardChargeEntity?
+
+    @Query("SELECT * FROM card_charges WHERE expenseId = :expenseId")
+    suspend fun getByExpense(expenseId: String): CardChargeEntity?
+
+    @Upsert
+    suspend fun upsert(item: CardChargeEntity)
+
+    @Query("DELETE FROM card_charges WHERE id = :id")
+    suspend fun delete(id: String)
+
+    @Query("SELECT * FROM card_charges")
+    suspend fun getAll(): List<CardChargeEntity>
+
+    @Insert
+    suspend fun insertAll(items: List<CardChargeEntity>)
+
+    @Query("DELETE FROM card_charges")
+    suspend fun deleteAll()
 }
 
 @Dao
@@ -115,6 +154,9 @@ interface ExpenseDao {
 
     @Query("DELETE FROM expenses WHERE id = :id")
     suspend fun delete(id: String)
+
+    @Query("SELECT * FROM expenses WHERE id = :id")
+    suspend fun get(id: String): ExpenseEntity?
 
     @Query("SELECT * FROM expenses")
     suspend fun getAll(): List<ExpenseEntity>

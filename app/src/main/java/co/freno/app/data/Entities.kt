@@ -5,6 +5,7 @@ import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import co.freno.core.BackupSettings
+import co.freno.core.CardCharge
 import co.freno.core.Category
 import co.freno.core.CategoryKind
 import co.freno.core.Debt
@@ -91,16 +92,47 @@ data class DebtEntity(
     val isMom: Boolean,
     /** v3: deuda eliminada por el usuario (se conserva para el historial de gastos). */
     @ColumnInfo(defaultValue = "0") val archived: Boolean = false,
+    /** v8: día de corte y día de pago de la tarjeta. */
+    val cutoffDay: Int? = null,
+    val paymentDay: Int? = null,
 ) {
     fun toDomain() = Debt(
         id, name, if (kind == "tarjeta") DebtKind.TARJETA else DebtKind.CREDITO,
-        balance, initialBalance, monthlyPayment, monthlyFees, rateEM, endDate, isMom, archived,
+        balance, initialBalance, monthlyPayment, monthlyFees, rateEM, endDate, isMom, archived, cutoffDay, paymentDay,
     )
 
     companion object {
         fun from(d: Debt) = DebtEntity(
             d.id, d.name, if (d.kind == DebtKind.TARJETA) "tarjeta" else "credito",
             d.balance, d.initialBalance, d.monthlyPayment, d.monthlyFees, d.rateEM, d.endDate, d.isMom, d.archived,
+            d.cutoffDay, d.paymentDay,
+        )
+    }
+}
+
+/** v8: historial de cargos de cada tarjeta. */
+@Entity(tableName = "card_charges", indices = [Index("debtId"), Index("expenseId")])
+data class CardChargeEntity(
+    @PrimaryKey val id: String,
+    val debtId: String,
+    val description: String,
+    val date: String,
+    val amount: Long,
+    val installments: Int,
+    val interestFree: Boolean,
+    val paidInstallments: Int,
+    val pendingBalance: Long?,
+    val asOf: String?,
+    val expenseId: String?,
+) {
+    fun toDomain() = CardCharge(
+        id, debtId, description, date, amount, installments, interestFree, paidInstallments, pendingBalance, asOf, expenseId,
+    )
+
+    companion object {
+        fun from(c: CardCharge) = CardChargeEntity(
+            c.id, c.debtId, c.description, c.date, c.amount, c.installments, c.interestFree,
+            c.paidInstallments, c.pendingBalance, c.asOf, c.expenseId,
         )
     }
 }
