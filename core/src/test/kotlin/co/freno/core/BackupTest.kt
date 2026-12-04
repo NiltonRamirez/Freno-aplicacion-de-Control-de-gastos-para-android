@@ -42,6 +42,18 @@ class BackupTest {
         assertTrue("\"type\": \"tarjeta\"" in text)
     }
 
+    @Test fun copiasViejasLeenTarjetaConIntereses() {
+        // Simula una copia hecha antes de existir el campo "interestFree".
+        val text = BackupCodec.encode(sample()).replace(Regex(",\\s*\"interestFree\": false"), "")
+        assertTrue("interestFree" !in text)
+        val e2 = BackupCodec.decode(text).expenses.first { it.id == "e2" }.method as PaymentMethod.Tarjeta
+        assertEquals(false, e2.interestFree)
+        val conPromo = sample().let { b ->
+            b.copy(expenses = b.expenses.map { if (it.id == "e2") it.copy(method = PaymentMethod.Tarjeta("mc-estandar", 6, true)) else it })
+        }
+        assertEquals(conPromo, BackupCodec.decode(BackupCodec.encode(conPromo)))
+    }
+
     @Test fun resumenParaConfirmar() {
         assertEquals("3 gastos, 3 deudas, 5 categorías, 1 ingreso extra", BackupCodec.summary(sample()))
     }

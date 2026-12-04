@@ -56,6 +56,19 @@ class ImpactTest {
         assertEquals("Con intereses pagarías $ 160.673 en total (+$ 10.673)", impact.metrics[1].text)
     }
 
+    @Test fun tarjetaSinInteresesNoSumaIntereses() {
+        val debts = Seed.debts.map { if (it.id == "visa-oro") it.copy(rateEM = 0.02) else it }
+        val seis = ImpactCalculator.compute(150_000, "gustos", PaymentMethod.Tarjeta("visa-oro", 6, interestFree = true), ctx(debts = debts))
+        assertEquals("Sin intereses: 6 cuotas de $ 25.000", seis.metrics[1].text)
+        assertTrue(!seis.metrics[1].danger)
+        // Sin tasa registrada tampoco pide la tasa: no hace falta.
+        val una = ImpactCalculator.compute(100_000, "gustos", PaymentMethod.Tarjeta("mc-estandar", 1, interestFree = true), ctx())
+        assertEquals("Sin intereses: pagas solo $ 100.000", una.metrics[1].text)
+        // Cuotas que no dan exacto se redondean hacia arriba.
+        val tres = ImpactCalculator.compute(100_000, "gustos", PaymentMethod.Tarjeta("mc-estandar", 3, interestFree = true), ctx())
+        assertEquals("Sin intereses: 3 cuotas de $ 33.334", tres.metrics[1].text)
+    }
+
     @Test fun cuotaFrancesa() {
         assertEquals(26_778.87, ImpactCalculator.installment(150_000, 0.02, 6), 0.01)
         assertEquals(25_000.0, ImpactCalculator.installment(150_000, 0.0, 6), 0.0001)

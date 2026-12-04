@@ -48,6 +48,7 @@ import co.freno.app.ui.components.MoneyField
 import co.freno.app.ui.components.SectionTitle
 import co.freno.app.ui.components.formatDay
 import co.freno.app.ui.components.formatMonth
+import co.freno.app.ui.spend.InterestFreeSwitch
 import co.freno.app.ui.theme.DeficitRed
 import co.freno.core.BOGOTA
 import co.freno.core.Expense
@@ -283,8 +284,8 @@ private fun EditExpenseDialog(
                 val options: List<Pair<PaymentMethod, String>> =
                     listOf(PaymentMethod.Efectivo to "Efectivo", PaymentMethod.Debito to "Débito") +
                         state.cards.map { card ->
-                            val n = (method as? PaymentMethod.Tarjeta)?.takeIf { it.debtId == card.id }?.installments ?: 1
-                            PaymentMethod.Tarjeta(card.id, n) to card.name
+                            val current = (method as? PaymentMethod.Tarjeta)?.takeIf { it.debtId == card.id }
+                            PaymentMethod.Tarjeta(card.id, current?.installments ?: 1, current?.interestFree ?: false) to card.name
                         }
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(options, key = { it.second }) { (m, label) ->
@@ -295,6 +296,9 @@ private fun EditExpenseDialog(
                         }
                         FilterChip(selected = selected, onClick = { method = m }, label = { Text(label) })
                     }
+                }
+                (method as? PaymentMethod.Tarjeta)?.let { card ->
+                    InterestFreeSwitch(card.interestFree) { method = card.copy(interestFree = it) }
                 }
                 OutlinedTextField(
                     value = note,
