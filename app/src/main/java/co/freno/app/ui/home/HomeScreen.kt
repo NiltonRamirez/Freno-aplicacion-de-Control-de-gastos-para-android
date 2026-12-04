@@ -40,6 +40,7 @@ fun HomeScreen(
     onOpenInvestments: () -> Unit,
     /** Abre los reportes: "" = lista, "yyyy-MM" = ese reporte. */
     onOpenReports: (String) -> Unit,
+    onOpenCards: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val budget = state.budget
@@ -95,6 +96,7 @@ fun HomeScreen(
         }
         DailyLifeCard(budget)
         MonthCard(budget)
+        CardsCard(state, onOpenCards)
         ReportsCard(state, onOpenReports)
         if (state.avoidedThisMonth > 0) {
             Card(Modifier.fillMaxWidth()) {
@@ -125,6 +127,22 @@ private fun ReportsCard(state: AppUiState, onOpenReports: (String) -> Unit) {
             Text(
                 if (isFresh) ReportBuilder.highlights(latest!!).first()
                 else "Mira cómo va este mes y los reportes de meses anteriores.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CardsCard(state: AppUiState, onOpenCards: () -> Unit) {
+    if (state.cards.isEmpty()) return
+    val next = state.cards.map { it to state.nextStatement(it) }.minByOrNull { it.second.cut } ?: return
+    Card(Modifier.fillMaxWidth().clickable(onClick = onOpenCards)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Próximos cargos de tus tarjetas", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(
+                "Total estimado ${Money.format(state.cards.sumOf { state.nextStatement(it).total })}. " +
+                    "El primero: ${next.first.name}, ${Money.format(next.second.total)} el corte del ${formatDay(next.second.cut.toString())}.",
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
@@ -193,6 +211,9 @@ private fun MonthCard(budget: MonthBudget) {
             if (budget.extraIncome > 0) Line("Ingresos extra", budget.extraIncome)
             Line("Gastos fijos", -budget.fixedCommitments)
             Line("Pagos de deudas", -budget.debtPayments)
+            if (budget.debtPaid > 0) {
+                Text("Ya pagaste ${Money.format(budget.debtPaid)} este mes", style = MaterialTheme.typography.bodySmall)
+            }
             Line("Ahorro planeado", -budget.plannedSavings)
             Line("Gastado (variable)", -budget.variableSpent)
         }

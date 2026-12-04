@@ -7,8 +7,10 @@ import co.freno.app.ui.UserSettings
 import co.freno.core.BOGOTA
 import co.freno.core.Backup
 import co.freno.core.BudgetCalculator
+import co.freno.core.CardCharge
 import co.freno.core.Category
 import co.freno.core.Debt
+import co.freno.core.DebtPayment
 import co.freno.core.Expense
 import co.freno.core.ExpenseStatus
 import co.freno.core.ExtraIncome
@@ -77,6 +79,13 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
         val createdOn: LocalDate,
     )
 
+    private data class Extras(
+        val config: Config,
+        val reports: List<co.freno.core.MonthlyReport>,
+        val charges: List<CardCharge>,
+        val payments: List<DebtPayment>,
+    )
+
     /** Estado completo de la interfaz, recalculado cada vez que cambia algún dato. */
     @OptIn(ExperimentalCoroutinesApi::class)
     fun observeState(): Flow<AppUiState> = todayTicker().flatMapLatest { today ->
@@ -97,8 +106,18 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
                 runCatching { LocalDate.parse(settings.createdAt.take(10)) }.getOrDefault(today),
             )
         }
-        val withReports = combine(config, db.reportDao().observeAll()) { c, reports ->
-            c to reports.mapNotNull { runCatching { it.toDomain() }.getOrNull() }
+        val withReports = combine(
+            config,
+            db.reportDao().observeAll(),
+            db.cardChargeDao().observeAll(),
+            db.debtDao().observePayments(),
+        ) { c, reports, charges, payments ->
+            Extras(
+                c,
+                reports.mapNotNull { runCatching { it.toDomain() }.getOrNull() },
+                charges.map { it.toDomain() },
+                payments.map { it.toDomain() },
+            )
         }
         combine(
             withReports,
@@ -106,7 +125,7 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
             db.extraIncomeDao().observeMonth(monthPrefix),
             lastBackup,
             db.investmentDao().observeMovementsMonth(monthPrefix),
-        ) { (c, reports), expenseRows, incomeRows, backupDate, movementRows ->
+        ) { (c, reports, charges, payments), expenseRows, incomeRows, backupDate, movementRows ->
             val all = expenseRows.map { it.toDomain() }
             val monthExpenses = all.filter { it.date.startsWith(monthPrefix) }
             val incomes = incomeRows.map { it.toDomain() }
@@ -123,6 +142,8 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
                 reports = reports,
                 appCreatedOn = c.createdOn,
                 investmentMovements = movementRows.map { it.toDomain() },
+                cardCharges = charges,
+                debtPayments = payments,
                 lastBackupDate = backupDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
                 budget = BudgetCalculator.compute(
                     income = c.settings.monthlyIncome,
@@ -132,6 +153,7 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
                     expenses = monthExpenses,
                     today = today,
                     extraIncomes = incomes,
+                    payments = payments,
                 ),
             )
         }
@@ -150,12 +172,21 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
             pausedUntil = if (status == ExpenseStatus.PAUSADO) now.plusHours(24).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME) else null,
             createdAt = now.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME),
         )
-        db.expenseDao().insert(ExpenseEntity.from(expense))
+        db.withTransaction {
+            db.expenseDao().insert(ExpenseEntity.from(expense))
+            syncCardCharge(expense)
+        }
     }
 
-    suspend fun updateExpense(expense: Expense) = db.expenseDao().update(ExpenseEntity.from(expense))
+    suspend fun updateExpense(expense: Expense) = db.withTransaction {
+        db.expenseDao().update(ExpenseEntity.from(expense))
+        syncCardCharge(expense)
+    }
 
-    suspend fun deleteExpense(id: String) = db.expenseDao().delete(id)
+    suspend fun deleteExpense(id: String) = db.withTransaction {
+        db.expenseDao().delete(id)
+        removeCardChargeOf(id)
+    }
 
     suspend fun resolvePaused(expense: Expense, buy: Boolean) {
         val updated = if (buy) {
@@ -163,7 +194,104 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
         } else {
             expense.copy(status = ExpenseStatus.DESCARTADO, pausedUntil = null)
         }
-        db.expenseDao().update(ExpenseEntity.from(updated))
+        db.withTransaction {
+            db.expenseDao().update(ExpenseEntity.from(updated))
+            syncCardCharge(updated)
+        }
+    }
+
+    // ---- Historial de tarjetas ----
+
+    /** Lo que un cargo suma al saldo de su tarjeta: una compra nueva suma su valor; una que ya venía del extracto, nada. */
+    private fun balanceEffect(c: CardCharge): Long = if (c.asOf == null) c.amount else 0
+
+    /** Suma [delta] al saldo de la deuda (sin bajar de 0). Llamar dentro de una transacción. */
+    private suspend fun adjustDebtBalance(debtId: String, delta: Long) {
+        if (delta == 0L) return
+        val debt = db.debtDao().get(debtId) ?: return
+        db.debtDao().upsert(debt.copy(balance = maxOf(0L, debt.balance + delta)))
+    }
+
+    private suspend fun removeCardChargeOf(expenseId: String) {
+        val old = db.cardChargeDao().getByExpense(expenseId)?.toDomain() ?: return
+        db.cardChargeDao().delete(old.id)
+        adjustDebtBalance(old.debtId, -balanceEffect(old))
+    }
+
+    /** Deja el historial de la tarjeta igual al gasto: un gasto confirmado con tarjeta es un cargo de esa tarjeta. */
+    private suspend fun syncCardCharge(expense: Expense) {
+        val old = db.cardChargeDao().getByExpense(expense.id)?.toDomain()
+        val method = expense.method as? PaymentMethod.Tarjeta
+        if (expense.status != ExpenseStatus.CONFIRMADO || method == null) {
+            removeCardChargeOf(expense.id)
+            return
+        }
+        val categoryName = db.categoryDao().getAll().firstOrNull { it.id == expense.categoryId }?.name ?: "Compra"
+        val charge = CardCharge(
+            id = old?.id ?: newId(),
+            debtId = method.debtId,
+            description = expense.note ?: categoryName,
+            date = expense.date,
+            amount = expense.amount,
+            installments = method.installments.coerceAtLeast(1),
+            interestFree = method.interestFree,
+            expenseId = expense.id,
+        )
+        if (old != null) adjustDebtBalance(old.debtId, -balanceEffect(old))
+        db.cardChargeDao().upsert(CardChargeEntity.from(charge))
+        adjustDebtBalance(charge.debtId, balanceEffect(charge))
+    }
+
+    /**
+     * Crea (id vacío) o actualiza un cargo de tarjeta. Una compra nueva sube el saldo de la tarjeta;
+     * una que ya venía del extracto no, porque ya está dentro del saldo.
+     * Si el cargo salió de un gasto, el gasto se actualiza igual (monto, fecha y cuotas).
+     */
+    suspend fun saveCardCharge(charge: CardCharge) {
+        db.withTransaction {
+            val old = charge.id.takeIf { it.isNotEmpty() }?.let { db.cardChargeDao().get(it)?.toDomain() }
+            val saved = if (charge.id.isEmpty()) charge.copy(id = newId()) else charge
+            if (old != null) adjustDebtBalance(old.debtId, -balanceEffect(old))
+            db.cardChargeDao().upsert(CardChargeEntity.from(saved))
+            adjustDebtBalance(saved.debtId, balanceEffect(saved))
+            saved.expenseId?.let { db.expenseDao().get(it) }?.toDomain()?.let { e ->
+                db.expenseDao().update(
+                    ExpenseEntity.from(
+                        e.copy(
+                            amount = saved.amount,
+                            date = saved.date,
+                            method = PaymentMethod.Tarjeta(saved.debtId, saved.installments, saved.interestFree),
+                        ),
+                    ),
+                )
+            }
+        }
+    }
+
+    /** Borra un cargo del historial (el gasto, si lo hay, se conserva) y lo descuenta del saldo. */
+    suspend fun deleteCardCharge(id: String) {
+        db.withTransaction {
+            val old = db.cardChargeDao().get(id)?.toDomain() ?: return@withTransaction
+            db.cardChargeDao().delete(id)
+            adjustDebtBalance(old.debtId, -balanceEffect(old))
+        }
+    }
+
+    /** Pago a una tarjeta o crédito: baja el saldo y cuenta como gasto del mes. */
+    suspend fun payDebt(debtId: String, amount: Long, date: String) {
+        db.withTransaction {
+            db.debtDao().insertPayment(DebtPaymentEntity(newId(), debtId, amount, date, extra = false))
+            adjustDebtBalance(debtId, -amount)
+        }
+    }
+
+    /** Borra un pago registrado y devuelve ese valor al saldo. */
+    suspend fun deleteDebtPayment(id: String) {
+        db.withTransaction {
+            val p = db.debtDao().getPayment(id) ?: return@withTransaction
+            db.debtDao().deletePayment(id)
+            adjustDebtBalance(p.debtId, p.amount)
+        }
     }
 
     suspend fun addExtraIncome(amount: Long, note: String?) {
@@ -230,6 +358,7 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
             investments = db.investmentDao().getAll().map { it.toDomain() },
             investmentMovements = db.investmentDao().getAllMovements().map { it.toDomain() },
             monthlyReports = db.reportDao().getAll().map { it.toDomain() },
+            cardCharges = db.cardChargeDao().getAll().map { it.toDomain() },
         )
     }
 
@@ -242,6 +371,7 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
     /** Reemplaza TODOS los datos por los de la copia, en una sola transacción (o todo o nada). */
     suspend fun importBackup(b: Backup) {
         db.withTransaction {
+            db.cardChargeDao().deleteAll()
             db.expenseDao().deleteAll()
             db.extraIncomeDao().deleteAll()
             db.investmentDao().deleteAllMovements()
@@ -265,6 +395,7 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
             db.investmentDao().upsertAll(b.investments.map(InvestmentEntity::from))
             db.investmentDao().insertMovements(b.investmentMovements.map(InvestmentMovementEntity::from))
             db.reportDao().upsertAll(b.monthlyReports.map(MonthlyReportEntity::from))
+            db.cardChargeDao().insertAll(b.cardCharges.map(CardChargeEntity::from))
         }
     }
 

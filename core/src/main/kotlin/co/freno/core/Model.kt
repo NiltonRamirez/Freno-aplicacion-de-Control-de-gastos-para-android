@@ -36,6 +36,37 @@ data class Debt(
     val isMom: Boolean = false,
     /** true cuando el usuario la eliminó (por ejemplo, al saldarla). Se conserva para el historial. */
     val archived: Boolean = false,
+    /** Tarjetas: día del mes en que corta el extracto (1–31). Null = fin de mes. */
+    val cutoffDay: Int? = null,
+    /** Tarjetas: día del mes en que vence el pago de ese extracto (1–31). */
+    val paymentDay: Int? = null,
+)
+
+/**
+ * Un cargo en el historial de una tarjeta: una compra, un avance o una suscripción.
+ * Con interés se cobra la cuota fija a la tasa mensual de la tarjeta sobre lo que falta;
+ * sin interés se reparte el valor en partes iguales.
+ */
+@Serializable
+data class CardCharge(
+    val id: String,
+    val debtId: String,
+    val description: String,
+    /** Fecha de la compra (ISO yyyy-MM-dd). */
+    val date: String,
+    /** Valor original de la compra. */
+    val amount: Long,
+    /** Número total de cuotas (1 = una sola cuota). */
+    val installments: Int,
+    val interestFree: Boolean = false,
+    /** Compras que ya venían del extracto: cuotas ya cobradas en el corte [asOf]. */
+    val paidInstallments: Int = 0,
+    /** Compras que ya venían del extracto: capital pendiente después del corte [asOf]. Null = [amount]. */
+    val pendingBalance: Long? = null,
+    /** Fecha de corte del extracto del que se copiaron los datos. Null = compra nueva. */
+    val asOf: String? = null,
+    /** Gasto de Freno que creó este cargo (al gastar con tarjeta). Null si se cargó a mano. */
+    val expenseId: String? = null,
 )
 
 @Serializable

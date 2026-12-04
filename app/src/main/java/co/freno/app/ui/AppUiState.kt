@@ -1,6 +1,10 @@
 package co.freno.app.ui
 
+import co.freno.core.CardCalculator
+import co.freno.core.CardCharge
+import co.freno.core.CardStatement
 import co.freno.core.Category
+import co.freno.core.DebtPayment
 import co.freno.core.Debt
 import co.freno.core.DebtKind
 import co.freno.core.Expense
@@ -46,8 +50,18 @@ data class AppUiState(
     val appCreatedOn: LocalDate = today,
     /** Última copia de seguridad exportada, o null si nunca se ha hecho. */
     val lastBackupDate: LocalDate? = null,
+    /** Historial de cargos de todas las tarjetas. */
+    val cardCharges: List<CardCharge> = emptyList(),
+    /** Todos los pagos a tarjetas y créditos, del más reciente al más viejo. */
+    val debtPayments: List<DebtPayment> = emptyList(),
     val budget: MonthBudget,
 ) {
+    fun chargesOf(debtId: String): List<CardCharge> = cardCharges.filter { it.debtId == debtId }
+    fun paymentsOf(debtId: String): List<DebtPayment> = debtPayments.filter { it.debtId == debtId }
+
+    /** Próximo cargo estimado de la tarjeta. */
+    fun nextStatement(card: Debt): CardStatement = CardCalculator.nextStatement(card, cardCharges, today)
+
     /** true si nunca se exportó una copia o pasaron más de 14 días (PLAN.md, sección 8). */
     val backupOverdue: Boolean
         get() = lastBackupDate == null || java.time.temporal.ChronoUnit.DAYS.between(lastBackupDate, today) > 14
@@ -130,6 +144,12 @@ interface FrenoActions {
     fun transfer(fromId: String?, toId: String?, amount: Long, note: String?)
     /** Iguala el saldo de una cajita al que muestra el banco. */
     fun adjustInvestmentBalance(investmentId: String, bankBalance: Long)
+    /** Crea (id vacío) o actualiza un cargo del historial de una tarjeta. */
+    fun saveCardCharge(charge: CardCharge)
+    fun deleteCardCharge(id: String)
+    /** Pago a una tarjeta o crédito: baja el saldo y cuenta como gasto del mes. */
+    fun payDebt(debtId: String, amount: Long, date: String)
+    fun deleteDebtPayment(id: String)
 }
 
 /** Estado de la copia de seguridad que muestra la interfaz. */
