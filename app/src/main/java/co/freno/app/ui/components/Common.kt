@@ -2,12 +2,12 @@ package co.freno.app.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -68,9 +68,14 @@ fun MoneyField(label: String, value: String, onValueChange: (String) -> Unit, mo
 }
 
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 fun CategoryChips(categories: List<Category>, selectedId: String?, onSelect: (String) -> Unit) {
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(categories, key = { it.id }) { c ->
+    // Cuadrícula que se ajusta en varias filas: sin deslizamiento lateral.
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        categories.forEach { c ->
             FilterChip(
                 selected = c.id == selectedId,
                 onClick = { onSelect(c.id) },
