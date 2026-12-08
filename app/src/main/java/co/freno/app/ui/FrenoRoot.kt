@@ -150,6 +150,15 @@ fun FrenoRoot(
                     onOpenInvestments = { tab = Tab.INVERSIONES },
                     onOpenReports = { month -> reportsMonth = month },
                     onOpenCards = { tab = Tab.TARJETAS },
+                    onRegisterIncome = { id, amount ->
+                        actions.registerRecurringIncome(id, amount)
+                        say("Salario de ${Money.format(amount)} registrado")
+                    },
+                    onAddAccount = { name, kind, balance, gmf -> actions.addAccount(name, kind, balance, gmf); say("$name agregada") },
+                    onMoveMoney = { from, to, amount, note ->
+                        actions.transferBetweenAccounts(from, to, amount, note)
+                        say("Movidos ${Money.format(amount)}: ${state.ledger.name(from)} → ${state.ledger.name(to)}")
+                    },
                     modifier = modifier,
                 )
             }
@@ -157,8 +166,8 @@ fun FrenoRoot(
                 state = state,
                 onSaveCharge = { actions.saveCardCharge(it); say("Cargo guardado") },
                 onDeleteCharge = { actions.deleteCardCharge(it); say("Cargo quitado del historial") },
-                onPay = { debtId, amount, date ->
-                    actions.payDebt(debtId, amount, date)
+                onPay = { debtId, amount, date, fromAccountId ->
+                    actions.payDebt(debtId, amount, date, fromAccountId)
                     say("Pago de ${Money.format(amount)} registrado")
                 },
                 onDeletePayment = { actions.deleteDebtPayment(it); say("Pago borrado") },
@@ -167,8 +176,8 @@ fun FrenoRoot(
             )
             Tab.MOVIMIENTOS -> MovementsScreen(
                 state = state,
-                onAddIncome = { amount, note ->
-                    actions.addExtraIncome(amount, note)
+                onAddIncome = { amount, note, toAccountId ->
+                    actions.addExtraIncome(amount, note, toAccountId)
                     say("Ingreso de ${Money.format(amount)} anotado")
                 },
                 onDeleteIncome = { actions.deleteExtraIncome(it); say("Ingreso borrado") },
@@ -183,8 +192,8 @@ fun FrenoRoot(
             Tab.INVERSIONES -> InvestmentsScreen(
                 state = state,
                 onSave = { actions.saveInvestment(it); say(if (it.archived) "${it.name} eliminada" else "${it.name} guardada") },
-                onTransfer = { from, to, amount, note ->
-                    actions.transfer(from, to, amount, note)
+                onTransfer = { from, to, amount, note, accountId ->
+                    actions.transfer(from, to, amount, note, accountId)
                     say("Movidos ${Money.format(amount)}: ${state.investmentName(from)} → ${state.investmentName(to)}")
                 },
                 onAdjust = { id, balance -> actions.adjustInvestmentBalance(id, balance); say("Saldo ajustado a ${Money.format(balance)}") },
@@ -205,8 +214,8 @@ fun FrenoRoot(
             SpendSheet(
                 state = state,
                 onDismiss = { showSpend = false },
-                onDecide = { amount, categoryId, method, note, status ->
-                    actions.registerExpense(amount, categoryId, method, note, status)
+                onDecide = { amount, categoryId, method, note, status, accountId ->
+                    actions.registerExpense(amount, categoryId, method, note, status, accountId)
                     showSpend = false
                     say(
                         when (status) {

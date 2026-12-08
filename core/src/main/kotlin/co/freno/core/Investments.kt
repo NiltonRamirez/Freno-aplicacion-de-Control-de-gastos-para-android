@@ -53,6 +53,8 @@ data class InvestmentMovement(
     val amount: Long,
     val date: String,
     val note: String? = null,
+    /** v2: cuál de tus cuentas es "tu cuenta" en este movimiento. Null = BBVA Nómina. */
+    val accountId: String? = null,
 )
 
 data class CdtProjection(

@@ -43,6 +43,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import co.freno.app.ui.AppUiState
 import co.freno.app.ui.components.AmountKeypad
+import co.freno.app.ui.components.accountIcon
+import co.freno.core.AccountKind
 import co.freno.app.ui.components.CategoryChips
 import co.freno.app.ui.theme.DeficitRed
 import co.freno.core.CategoryKind
@@ -59,15 +61,17 @@ private val INSTALLMENTS = listOf(1, 2, 3, 6, 12, 24, 36)
 fun SpendSheet(
     state: AppUiState,
     onDismiss: () -> Unit,
-    onDecide: (amount: Long, categoryId: String, method: PaymentMethod, note: String?, status: ExpenseStatus) -> Unit,
+    onDecide: (amount: Long, categoryId: String, method: PaymentMethod, note: String?, status: ExpenseStatus, accountId: String?) -> Unit,
 ) {
     val categories = state.activeCategories
     val defaultCategory = categories.firstOrNull { it.kind == CategoryKind.VARIABLE }?.id ?: categories.firstOrNull()?.id.orEmpty()
 
     var amountText by rememberSaveable { mutableStateOf("") }
     var categoryId by rememberSaveable { mutableStateOf(defaultCategory) }
-    // "efectivo", "debito" o el id de la tarjeta.
-    var methodKey by rememberSaveable { mutableStateOf("efectivo") }
+    // "cuenta:<id>" para una de tus cuentas (efectivo o débito), "efectivo"/"debito" si aún no hay
+    // cuentas, o el id de la tarjeta.
+    val defaultKey = state.ledger.moneyAccounts.firstOrNull()?.let { "cuenta:${it.id}" } ?: "efectivo"
+    var methodKey by rememberSaveable { mutableStateOf(defaultKey) }
     var installments by rememberSaveable { mutableStateOf(1) }
     var interestFree by rememberSaveable { mutableStateOf(false) }
     var note by rememberSaveable { mutableStateOf("") }
@@ -76,7 +80,7 @@ fun SpendSheet(
 
     // Hay algo que se perdería si la hoja se cierra.
     val dirty = amountText.isNotEmpty() || note.isNotBlank() || categoryId != defaultCategory ||
-        methodKey != "efectivo" || installments != 1 || interestFree
+        methodKey != defaultKey || installments != 1 || interestFree
 
     // La hoja nunca se oculta sola: deslizar hacia abajo, tocar fuera o el botón atrás
     // solo abren la pregunta "¿Cerrar?". La X cierra directo si no hay nada escrito.
@@ -96,13 +100,16 @@ fun SpendSheet(
     }
 
     val amount = amountText.toLongOrNull() ?: 0L
-    val method: PaymentMethod = when (methodKey) {
-        "efectivo" -> PaymentMethod.Efectivo
-        "debito" -> PaymentMethod.Debito
+    val account = methodKey.removePrefix("cuenta:").takeIf { methodKey.startsWith("cuenta:") }
+        ?.let { id -> state.ledger.moneyAccounts.firstOrNull { it.id == id } }
+    val method: PaymentMethod = when {
+        account != null -> if (account.kind == AccountKind.EFECTIVO) PaymentMethod.Efectivo else PaymentMethod.Debito
+        methodKey == "efectivo" -> PaymentMethod.Efectivo
+        methodKey == "debito" -> PaymentMethod.Debito
         else -> PaymentMethod.Tarjeta(methodKey, installments, interestFree)
     }
     val impact = ImpactCalculator.compute(amount, categoryId, method, state.impactContext())
-    fun decide(status: ExpenseStatus) = onDecide(amount, categoryId, method, note.trim().ifEmpty { null }, status)
+    fun decide(status: ExpenseStatus) = onDecide(amount, categoryId, method, note.trim().ifEmpty { null }, status, account?.id)
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         // Encabezado fijo: título y monto siempre visibles mientras se usa el teclado.
@@ -145,7 +152,8 @@ fun SpendSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                val options = listOf("efectivo" to "💵 Efectivo", "debito" to "🏦 Débito") +
+                val accounts = state.ledger.moneyAccounts.map { "cuenta:${it.id}" to "${accountIcon(it.kind)} ${it.name}" }
+                val options = accounts.ifEmpty { listOf("efectivo" to "💵 Efectivo", "debito" to "🏦 Débito") } +
                     state.cards.map { it.id to "💳 ${it.name}" }
                 options.forEach { (key, label) ->
                     FilterChip(
@@ -225,7 +233,7 @@ fun SpendSheet(
         AlertDialog(
             onDismissRequest = { askConfirm = false },
             title = { Text("¿Seguro?") },
-            text = { Text("Vas a registrar ${Money.format(amount)} en $categoryName con ${state.methodLabel(method)}.") },
+            text = { Text("Vas a registrar ${Money.format(amount)} en $categoryName con ${state.methodLabel(method, account?.id)}.") },
             confirmButton = {
                 TextButton(onClick = { askConfirm = false; decide(ExpenseStatus.CONFIRMADO) }) { Text("Sí, registrar") }
             },
