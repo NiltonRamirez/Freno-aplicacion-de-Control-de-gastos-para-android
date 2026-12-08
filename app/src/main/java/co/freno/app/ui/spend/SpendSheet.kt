@@ -15,6 +15,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.SheetValue
@@ -104,13 +105,12 @@ fun SpendSheet(
     fun decide(status: ExpenseStatus) = onDecide(amount, categoryId, method, note.trim().ifEmpty { null }, status)
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        // Encabezado fijo: título y monto siempre visibles mientras se usa el teclado.
         Column(
             Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(bottom = 8.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -127,7 +127,16 @@ fun SpendSheet(
                 }
             }
             Text(Money.format(amount), style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold)
-
+        }
+        HorizontalDivider()
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(top = 12.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             Text("Categoría", style = MaterialTheme.typography.labelLarge)
             CategoryChips(categories, categoryId) { categoryId = it }
 
