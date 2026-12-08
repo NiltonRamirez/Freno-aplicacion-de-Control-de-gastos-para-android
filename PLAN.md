@@ -445,7 +445,8 @@ Toda la plata pasa por cuentas con partida doble: cada movimiento es un asiento 
 
 - **Cuentas de Nilton al corte (8 de diciembre de 2026):** BBVA Nómina 224.729, Nequi 164.134, Nu 0 (distinta de la cajita Nu).
 - **4x1000:** solo Nu lo cobra; BBVA y Nequi están exentas.
-- **Salario:** valor base de 8.100.000 que se confirma o corrige cada mes antes de aplicarlo (es variable). Se asume que llega a BBVA Nómina.
+- **Salario:** valor base de 8.100.000 que se confirma o corrige cada mes antes de aplicarlo (es variable). Llega a BBVA Nómina el día 1 de cada mes.
+- **Débitos automáticos:** ninguno. Nilton los desactivó; cada pago de tarjeta o crédito lo registra él desde la cuenta que elija.
 - **Tarjetas:** la compra completa sube la deuda el día de la compra; intereses y cuota de manejo los registra Nilton desde el extracto como gasto financiero. Las cuentas de ahorro no cobran intereses ni cuota de manejo.
 - **MC Clásica (mamá):** la deuda es de Nilton; el nombre solo indica de quién es el plástico.
 - **Historial:** se arranca desde los saldos iniciales al corte, sin reconstruir meses anteriores. Los gastos viejos en efectivo o débito quedan sin cuenta.
