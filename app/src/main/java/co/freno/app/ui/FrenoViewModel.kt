@@ -24,6 +24,7 @@ import kotlinx.coroutines.withContext
 import co.freno.core.Debt
 import co.freno.core.Expense
 import co.freno.core.ExpenseStatus
+import co.freno.core.AccountKind
 import co.freno.core.PaymentMethod
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -95,6 +96,7 @@ class FrenoViewModel(private val app: Application, private val repo: FrenoReposi
         viewModelScope.launch {
             repo.seedIfEmpty()
             runCatching { repo.ensureLedger() }
+            runCatching { repo.syncLedgerAccounts() }
             runCatching { repo.accrueCajitas() }
             runCatching { repo.closePreviousMonthIfNeeded() }
         }
@@ -104,26 +106,41 @@ class FrenoViewModel(private val app: Application, private val repo: FrenoReposi
         viewModelScope.launch { block() }
     }
 
-    override fun registerExpense(amount: Long, categoryId: String, method: PaymentMethod, note: String?, status: ExpenseStatus) =
-        io { repo.addExpense(amount, categoryId, method, note, status) }
+    override fun registerExpense(
+        amount: Long,
+        categoryId: String,
+        method: PaymentMethod,
+        note: String?,
+        status: ExpenseStatus,
+        accountId: String?,
+    ) = io { repo.addExpense(amount, categoryId, method, note, status, accountId) }
 
     override fun updateExpense(expense: Expense) = io { repo.updateExpense(expense) }
     override fun deleteExpense(id: String) = io { repo.deleteExpense(id) }
     override fun resolvePaused(expense: Expense, buy: Boolean) = io { repo.resolvePaused(expense, buy) }
-    override fun addExtraIncome(amount: Long, note: String?) = io { repo.addExtraIncome(amount, note) }
+    override fun addExtraIncome(amount: Long, note: String?, toAccountId: String?) =
+        io { repo.addExtraIncome(amount, note, toAccountId) }
     override fun deleteExtraIncome(id: String) = io { repo.deleteExtraIncome(id) }
     override fun updateSettings(settings: UserSettings) = io { repo.updateSettings(settings) }
     override fun saveCategory(category: Category) = io { repo.saveCategory(category) }
     override fun saveDebt(debt: Debt) = io { repo.saveDebt(debt) }
     override fun saveInvestment(investment: Investment) = io { repo.saveInvestment(investment) }
-    override fun transfer(fromId: String?, toId: String?, amount: Long, note: String?) = io {
-        val result = runCatching { repo.transfer(fromId, toId, amount, note) }
+    override fun transfer(fromId: String?, toId: String?, amount: Long, note: String?, accountId: String?) = io {
+        val result = runCatching { repo.transfer(fromId, toId, amount, note, accountId) }
         result.exceptionOrNull()?.let { e -> _backup.update { it.copy(notice = e.message ?: "No se pudo mover el saldo.") } }
     }
     override fun adjustInvestmentBalance(investmentId: String, bankBalance: Long) = io { repo.adjustToBankBalance(investmentId, bankBalance) }
     override fun saveCardCharge(charge: CardCharge) = io { repo.saveCardCharge(charge) }
     override fun deleteCardCharge(id: String) = io { repo.deleteCardCharge(id) }
-    override fun payDebt(debtId: String, amount: Long, date: String) = io { repo.payDebt(debtId, amount, date) }
+    override fun payDebt(debtId: String, amount: Long, date: String, fromAccountId: String?) =
+        io { repo.payDebt(debtId, amount, date, fromAccountId) }
+    override fun registerRecurringIncome(id: String, amount: Long) = io { repo.registerRecurringIncome(id, amount) }
+    override fun addAccount(name: String, kind: AccountKind, openingBalance: Long, chargesGmf: Boolean) =
+        io { repo.addAccount(name, kind, openingBalance, chargesGmf) }
+    override fun transferBetweenAccounts(fromId: String, toId: String, amount: Long, note: String?) = io {
+        val result = runCatching { repo.transferBetweenAccounts(fromId, toId, amount, note) }
+        result.exceptionOrNull()?.let { e -> _backup.update { it.copy(notice = e.message ?: "No se pudo mover la plata.") } }
+    }
     override fun deleteDebtPayment(id: String) = io { repo.deleteDebtPayment(id) }
 
     companion object {

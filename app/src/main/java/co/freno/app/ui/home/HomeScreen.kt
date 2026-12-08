@@ -21,6 +21,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import co.freno.app.ui.AppUiState
+import co.freno.app.ui.accounts.AccountsCard
+import co.freno.app.ui.accounts.SalaryBanner
+import co.freno.core.AccountKind
 import co.freno.app.ui.components.LifeBar
 import co.freno.app.ui.components.formatDay
 import co.freno.app.ui.theme.DeficitRed
@@ -41,6 +44,9 @@ fun HomeScreen(
     /** Abre los reportes: "" = lista, "yyyy-MM" = ese reporte. */
     onOpenReports: (String) -> Unit,
     onOpenCards: () -> Unit,
+    onRegisterIncome: (id: String, amount: Long) -> Unit,
+    onAddAccount: (name: String, kind: AccountKind, openingBalance: Long, chargesGmf: Boolean) -> Unit,
+    onMoveMoney: (fromId: String, toId: String, amount: Long, note: String?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val budget = state.budget
@@ -52,6 +58,7 @@ fun HomeScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Text("Freno", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        state.ledger.pendingIncomes.forEach { SalaryBanner(state, it, onRegisterIncome) }
         if (budget.isRescueMode) RescueBanner(budget)
         if (pausedReady > 0) {
             Card(Modifier.fillMaxWidth().clickable(onClick = onOpenMovements)) {
@@ -95,6 +102,7 @@ fun HomeScreen(
             }
         }
         DailyLifeCard(budget)
+        AccountsCard(state, onAddAccount, onMoveMoney)
         MonthCard(budget)
         CardsCard(state, onOpenCards)
         ReportsCard(state, onOpenReports)

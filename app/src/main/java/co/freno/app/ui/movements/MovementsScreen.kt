@@ -43,7 +43,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import co.freno.app.ui.AppUiState
+import co.freno.app.ui.components.AccountChips
 import co.freno.app.ui.components.CategoryChips
+import co.freno.core.AccountKind
+import co.freno.core.LedgerSync
 import co.freno.app.ui.components.MoneyField
 import co.freno.app.ui.components.SectionTitle
 import co.freno.app.ui.components.formatDay
@@ -64,7 +67,7 @@ import java.time.ZonedDateTime
 @Composable
 fun MovementsScreen(
     state: AppUiState,
-    onAddIncome: (amount: Long, note: String?) -> Unit,
+    onAddIncome: (amount: Long, note: String?, toAccountId: String?) -> Unit,
     onDeleteIncome: (String) -> Unit,
     onUpdateExpense: (Expense) -> Unit,
     onDeleteExpense: (String) -> Unit,
@@ -144,7 +147,7 @@ fun MovementsScreen(
                 supportingContent = {
                     val parts = listOfNotNull(
                         formatDay(e.date),
-                        if (avoided) "No lo compraste" else state.methodLabel(e.method),
+                        if (avoided) "No lo compraste" else state.methodLabel(e.method, e.accountId),
                         e.note,
                     )
                     Text(parts.joinToString(" · "))
@@ -163,8 +166,9 @@ fun MovementsScreen(
 
     if (showIncomeDialog) {
         IncomeDialog(
+            state = state,
             onDismiss = { showIncomeDialog = false },
-            onSave = { amount, note -> showIncomeDialog = false; onAddIncome(amount, note) },
+            onSave = { amount, note, accountId -> showIncomeDialog = false; onAddIncome(amount, note, accountId) },
         )
     }
     editing?.let { e ->
@@ -226,9 +230,10 @@ private fun PausedCard(state: AppUiState, e: Expense, now: ZonedDateTime, onBuy:
 }
 
 @Composable
-private fun IncomeDialog(onDismiss: () -> Unit, onSave: (Long, String?) -> Unit) {
+private fun IncomeDialog(state: AppUiState, onDismiss: () -> Unit, onSave: (Long, String?, String?) -> Unit) {
     var amount by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
+    var accountId by remember { mutableStateOf(state.ledger.moneyAccounts.firstOrNull()?.id) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Ingreso extra") },
@@ -243,11 +248,15 @@ private fun IncomeDialog(onDismiss: () -> Unit, onSave: (Long, String?) -> Unit)
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (state.ledger.ready) {
+                    Text("¿A qué cuenta llegó?", style = MaterialTheme.typography.labelLarge)
+                    AccountChips(state.ledger, accountId) { accountId = it }
+                }
             }
         },
         confirmButton = {
             TextButton(
-                onClick = { onSave(amount.toLongOrNull() ?: 0, note.trim().ifEmpty { null }) },
+                onClick = { onSave(amount.toLongOrNull() ?: 0, note.trim().ifEmpty { null }, accountId) },
                 enabled = (amount.toLongOrNull() ?: 0) > 0,
             ) { Text("Guardar") }
         },
@@ -266,6 +275,7 @@ private fun EditExpenseDialog(
     var amount by remember { mutableStateOf(expense.amount.toString()) }
     var categoryId by remember { mutableStateOf(expense.categoryId) }
     var method by remember { mutableStateOf(expense.method) }
+    var accountId by remember { mutableStateOf(expense.accountId) }
     var note by remember { mutableStateOf(expense.note.orEmpty()) }
     var confirmDelete by remember { mutableStateOf(false) }
 
@@ -281,20 +291,39 @@ private fun EditExpenseDialog(
                 Text("Categoría", style = MaterialTheme.typography.labelLarge)
                 CategoryChips(state.activeCategories, categoryId) { categoryId = it }
                 Text("Pagado con", style = MaterialTheme.typography.labelLarge)
-                val options: List<Pair<PaymentMethod, String>> =
-                    listOf(PaymentMethod.Efectivo to "Efectivo", PaymentMethod.Debito to "Débito") +
-                        state.cards.map { card ->
-                            val current = (method as? PaymentMethod.Tarjeta)?.takeIf { it.debtId == card.id }
-                            PaymentMethod.Tarjeta(card.id, current?.installments ?: 1, current?.interestFree ?: false) to card.name
-                        }
+                // Tus cuentas (si ya existen) y las tarjetas. La clave distingue cuentas de tarjetas.
+                val accountOptions = state.ledger.moneyAccounts.map { a ->
+                    val m = if (a.kind == AccountKind.EFECTIVO) PaymentMethod.Efectivo else PaymentMethod.Debito
+                    Option("cuenta:${a.id}", m, a.id, a.name)
+                }
+                val options: List<Option> =
+                    accountOptions.ifEmpty {
+                        listOf(
+                            Option("efectivo", PaymentMethod.Efectivo, null, "Efectivo"),
+                            Option("debito", PaymentMethod.Debito, null, "Débito"),
+                        )
+                    } + state.cards.map { card ->
+                        val current = (method as? PaymentMethod.Tarjeta)?.takeIf { it.debtId == card.id }
+                        Option(
+                            "tarjeta:${card.id}",
+                            PaymentMethod.Tarjeta(card.id, current?.installments ?: 1, current?.interestFree ?: false),
+                            null,
+                            card.name,
+                        )
+                    }
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(options, key = { it.second }) { (m, label) ->
+                    items(options, key = { it.key }) { o ->
+                        val current = method
                         val selected = when {
-                            m is PaymentMethod.Tarjeta && method is PaymentMethod.Tarjeta ->
-                                m.debtId == (method as PaymentMethod.Tarjeta).debtId
-                            else -> m == method
+                            o.method is PaymentMethod.Tarjeta && current is PaymentMethod.Tarjeta -> o.method.debtId == current.debtId
+                            o.accountId != null -> o.accountId == (accountId ?: LedgerSync.sourceAccountId(expense.copy(method = current)))
+                            else -> o.method == current
                         }
-                        FilterChip(selected = selected, onClick = { method = m }, label = { Text(label) })
+                        FilterChip(
+                            selected = selected,
+                            onClick = { method = o.method; accountId = o.accountId },
+                            label = { Text(o.label) },
+                        )
                     }
                 }
                 (method as? PaymentMethod.Tarjeta)?.let { card ->
@@ -319,6 +348,7 @@ private fun EditExpenseDialog(
                             amount = amount.toLongOrNull() ?: 0,
                             categoryId = categoryId,
                             method = method,
+                            accountId = if (method is PaymentMethod.Tarjeta) null else accountId,
                             note = note.trim().ifEmpty { null },
                         ),
                     )
@@ -341,3 +371,6 @@ private fun EditExpenseDialog(
         )
     }
 }
+
+/** Una opción de "Pagado con": una de tus cuentas o una tarjeta. */
+private data class Option(val key: String, val method: PaymentMethod, val accountId: String?, val label: String)
