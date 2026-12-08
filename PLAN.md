@@ -439,6 +439,23 @@ Navegación: barra inferior con **Inicio · Deudas · Metas · Historial · Más
 - [ ] Importar movimientos desde CSV del extracto (mapeo manual de columnas).
 - [ ] Notificaciones opcionales: fin de la pausa de 24 h y recordatorio diario.
 
+### Versión 2: cuentas unificadas y dashboard (acordado el 8 de diciembre de 2026)
+
+Toda la plata pasa por cuentas con partida doble: cada movimiento es un asiento cuyas líneas suman cero, y el saldo de cada cuenta se calcula sumando sus movimientos. En pantalla se usa lenguaje simple ("sale de BBVA, entra a Comida"), no jerga contable. Lógica en `core/Ledger.kt`.
+
+- **Cuentas de Nilton al corte (8 de diciembre de 2026):** BBVA Nómina 224.729, Nequi 164.134, Nu 0 (distinta de la cajita Nu).
+- **4x1000:** solo Nu lo cobra; BBVA y Nequi están exentas.
+- **Salario:** valor base de 8.100.000 que se confirma o corrige cada mes antes de aplicarlo (es variable). Se asume que llega a BBVA Nómina.
+- **Tarjetas:** la compra completa sube la deuda el día de la compra; intereses y cuota de manejo los registra Nilton desde el extracto como gasto financiero. Las cuentas de ahorro no cobran intereses ni cuota de manejo.
+- **MC Clásica (mamá):** la deuda es de Nilton; el nombre solo indica de quién es el plástico.
+- **Historial:** se arranca desde los saldos iniciales al corte, sin reconstruir meses anteriores. Los gastos viejos en efectivo o débito quedan sin cuenta.
+
+- [x] Fase 1: núcleo contable en `core` (cuentas, asientos, saldos, patrimonio, 4x1000, conciliación, migración) con pruebas.
+- [ ] Fase 2: tablas de Room, migración con los saldos iniciales y copia de seguridad en formato 5.
+- [ ] Fase 3: cada gasto, pago, ingreso y transferencia pide su cuenta; salario con valor editable el día de pago.
+- [ ] Fase 4: dashboard con patrimonio neto, saldo por cuenta, evolución y gastos por categoría.
+- [ ] Fase 5: conciliar con el saldo real del banco o del extracto.
+
 ---
 
 ## 10. Pruebas mínimas obligatorias
