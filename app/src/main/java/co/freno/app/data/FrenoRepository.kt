@@ -18,6 +18,10 @@ import co.freno.core.Investment
 import co.freno.core.InvestmentCalculator
 import co.freno.core.InvestmentMovement
 import co.freno.core.InvestmentMovementKind
+import co.freno.core.JournalEntry
+import co.freno.core.LedgerMigration
+import co.freno.core.RecurringIncome
+import co.freno.core.Account
 import co.freno.core.PaymentMethod
 import co.freno.core.ReportBuilder
 import co.freno.core.Seed
@@ -60,6 +64,40 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
             db.debtDao().upsertAll(Seed.debts.map(DebtEntity::from))
             db.goalDao().upsertAll(Seed.goals.map(GoalEntity::from))
         }
+    }
+
+    /**
+     * Cuentas unificadas (v2): la primera vez crea las cuentas y sus saldos iniciales a partir de las
+     * deudas, inversiones y categorías actuales, más BBVA, Nequi y Nu con su saldo real. También corre
+     * después de importar una copia vieja (formato 4 o anterior), que no trae cuentas.
+     */
+    suspend fun ensureLedger() {
+        if (db.ledgerDao().countAccounts() > 0) return
+        db.withTransaction {
+            if (db.ledgerDao().countAccounts() > 0) return@withTransaction
+            val settings = db.settingsDao().get() ?: return@withTransaction
+            val m = LedgerMigration.fromExisting(
+                date = todayInBogota().toString(),
+                categories = db.categoryDao().getAll().map { it.toDomain() },
+                debts = db.debtDao().getAll().map { it.toDomain() },
+                investments = db.investmentDao().getAll().map { it.toDomain() },
+                cashAccounts = Seed.cashAccounts,
+            )
+            insertLedger(m.accounts, m.openings, listOf(Seed.salary(settings.monthlyIncome, settings.payday)))
+        }
+    }
+
+    private suspend fun insertLedger(accounts: List<Account>, entries: List<JournalEntry>, incomes: List<RecurringIncome>) {
+        val dao = db.ledgerDao()
+        dao.upsertAccounts(accounts.map(AccountEntity::from))
+        dao.insertEntries(entries.map(JournalEntryEntity::from))
+        dao.insertPostings(entries.flatMap(JournalEntryEntity::postingsOf))
+        dao.upsertRecurringIncomes(incomes.map(RecurringIncomeEntity::from))
+    }
+
+    private suspend fun readEntries(): List<JournalEntry> {
+        val lines = db.ledgerDao().getPostings().groupBy { it.entryId }
+        return db.ledgerDao().getEntries().map { it.toDomain(lines[it.id].orEmpty()) }
     }
 
     /** Fecha de hoy en Bogotá; cambia sola a medianoche aunque la app siga abierta. */
@@ -359,6 +397,9 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
             investmentMovements = db.investmentDao().getAllMovements().map { it.toDomain() },
             monthlyReports = db.reportDao().getAll().map { it.toDomain() },
             cardCharges = db.cardChargeDao().getAll().map { it.toDomain() },
+            accounts = db.ledgerDao().getAccounts().map { it.toDomain() },
+            journalEntries = readEntries(),
+            recurringIncomes = db.ledgerDao().getRecurringIncomes().map { it.toDomain() },
         )
     }
 
@@ -371,6 +412,10 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
     /** Reemplaza TODOS los datos por los de la copia, en una sola transacción (o todo o nada). */
     suspend fun importBackup(b: Backup) {
         db.withTransaction {
+            db.ledgerDao().deleteAllPostings()
+            db.ledgerDao().deleteAllEntries()
+            db.ledgerDao().deleteAllRecurringIncomes()
+            db.ledgerDao().deleteAllAccounts()
             db.cardChargeDao().deleteAll()
             db.expenseDao().deleteAll()
             db.extraIncomeDao().deleteAll()
@@ -396,7 +441,10 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
             db.investmentDao().insertMovements(b.investmentMovements.map(InvestmentMovementEntity::from))
             db.reportDao().upsertAll(b.monthlyReports.map(MonthlyReportEntity::from))
             db.cardChargeDao().insertAll(b.cardCharges.map(CardChargeEntity::from))
+            insertLedger(b.accounts, b.journalEntries, b.recurringIncomes)
         }
+        // Una copia del formato 4 o anterior no trae cuentas: se crean con los datos recién importados.
+        ensureLedger()
     }
 
     /**

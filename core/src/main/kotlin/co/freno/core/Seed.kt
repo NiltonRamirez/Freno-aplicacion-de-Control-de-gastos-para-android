@@ -23,6 +23,21 @@ object Seed {
         Debt("moto", "Moto", DebtKind.CREDITO, 12_120_000, 12_120_000, 1_010_000, 0, endDate = "2027-11-30"),
     )
 
+    /** Fecha de corte de los saldos de abajo (dados por Nilton el 8 de diciembre de 2026). */
+    const val ACCOUNTS_AS_OF = "2026-12-08"
+    const val BBVA_ID = "bbva-nomina"
+
+    /** Bancos y billeteras con su saldo real a [ACCOUNTS_AS_OF]. Solo Nu cobra 4x1000. */
+    val cashAccounts = listOf(
+        Account(BBVA_ID, "BBVA Nómina", AccountType.ACTIVO, AccountKind.BANCO, "BBVA") to 224_729L,
+        Account("nequi", "Nequi", AccountType.ACTIVO, AccountKind.BILLETERA, "Nequi") to 164_134L,
+        Account("nu", "Nu", AccountType.ACTIVO, AccountKind.BANCO, "Nu", chargesGmf = true) to 0L,
+    )
+
+    /** El salario llega a BBVA el día de pago; el valor es una base que se corrige cada mes. */
+    fun salary(baseAmount: Long, payday: Int) =
+        RecurringIncome("salario", "Salario", baseAmount, toAccountId = BBVA_ID, day = payday)
+
     val goals = listOf(
         Goal("emergencia", "Fondo de emergencia", target = 3 * MONTHLY_INCOME, saved = 0, monthlyPlan = 0),
         // Producto bancario: tipo, tasa y plazo pendientes. La meta queda en 0 hasta definirlos.
