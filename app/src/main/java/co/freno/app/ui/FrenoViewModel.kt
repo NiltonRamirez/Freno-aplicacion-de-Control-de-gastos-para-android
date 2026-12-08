@@ -94,6 +94,7 @@ class FrenoViewModel(private val app: Application, private val repo: FrenoReposi
     init {
         viewModelScope.launch {
             repo.seedIfEmpty()
+            runCatching { repo.ensureLedger() }
             runCatching { repo.accrueCajitas() }
             runCatching { repo.closePreviousMonthIfNeeded() }
         }

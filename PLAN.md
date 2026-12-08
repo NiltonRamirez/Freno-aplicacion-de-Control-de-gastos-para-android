@@ -452,7 +452,7 @@ Toda la plata pasa por cuentas con partida doble: cada movimiento es un asiento 
 - **Historial:** se arranca desde los saldos iniciales al corte, sin reconstruir meses anteriores. Los gastos viejos en efectivo o débito quedan sin cuenta.
 
 - [x] Fase 1: núcleo contable en `core` (cuentas, asientos, saldos, patrimonio, 4x1000, conciliación, migración) con pruebas.
-- [ ] Fase 2: tablas de Room, migración con los saldos iniciales y copia de seguridad en formato 5.
+- [x] Fase 2: tablas de Room, migración con los saldos iniciales y copia de seguridad en formato 5.
 - [ ] Fase 3: cada gasto, pago, ingreso y transferencia pide su cuenta; salario con valor editable el día de pago.
 - [ ] Fase 4: dashboard con patrimonio neto, saldo por cuenta, evolución y gastos por categoría.
 - [ ] Fase 5: conciliar con el saldo real del banco o del extracto.

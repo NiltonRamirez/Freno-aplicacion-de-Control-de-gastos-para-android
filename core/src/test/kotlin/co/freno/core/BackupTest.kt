@@ -86,4 +86,36 @@ class BackupTest {
         assertTrue(b.expenses.isEmpty())
         assertEquals(8_100_000, b.settings.monthlyIncome)
     }
+
+    private fun withLedger(): Backup {
+        val m = LedgerMigration.fromExisting("2026-12-08", Seed.categories, Seed.debts, emptyList(), Seed.cashAccounts)
+        val bbva = m.accounts.first { it.id == Seed.BBVA_ID }
+        val gasto = Ledger.expense("j1", "2026-12-08", bbva, SystemAccounts.forCategory("comida"), 20_000, "Almuerzo", "e1")
+        return sample().copy(
+            accounts = m.accounts,
+            journalEntries = m.openings + gasto,
+            recurringIncomes = listOf(Seed.salary(8_100_000, 1)),
+        )
+    }
+
+    @Test fun formato5GuardaCuentasYMovimientos() {
+        val b = withLedger()
+        assertEquals(5, b.formatVersion)
+        assertEquals(b, BackupCodec.decode(BackupCodec.encode(b)))
+        assertTrue(BackupCodec.summary(b).endsWith("3 cuentas"))
+        // Una copia del formato 4 no trae cuentas: la app las crea al importarla.
+        val v4 = BackupCodec.decode(BackupCodec.encode(sample().copy(formatVersion = 4)))
+        assertTrue(v4.accounts.isEmpty() && v4.journalEntries.isEmpty())
+    }
+
+    @Test fun rechazaMovimientosDeCuentasInvalidos() {
+        val b = withLedger()
+        val descuadrado = b.journalEntries.last().let { e ->
+            e.copy(postings = e.postings.mapIndexed { i, p -> if (i == 0) p.copy(amount = p.amount + 1) else p })
+        }
+        val malo = b.copy(journalEntries = b.journalEntries.dropLast(1) + descuadrado)
+        assertFailsWith<InvalidBackupException> { BackupCodec.decode(BackupCodec.encode(malo)) }
+        val sinCuenta = b.copy(accounts = b.accounts.filter { it.id != Seed.BBVA_ID })
+        assertFailsWith<InvalidBackupException> { BackupCodec.decode(BackupCodec.encode(sinCuenta)) }
+    }
 }

@@ -4,6 +4,9 @@ import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import co.freno.core.Account
+import co.freno.core.AccountKind
+import co.freno.core.AccountType
 import co.freno.core.BackupSettings
 import co.freno.core.CardCharge
 import co.freno.core.Category
@@ -13,6 +16,7 @@ import co.freno.core.DebtKind
 import co.freno.core.DebtPayment
 import co.freno.core.Expense
 import co.freno.core.ExpenseStatus
+import co.freno.core.EntryKind
 import co.freno.core.ExtraIncome
 import co.freno.core.Goal
 import co.freno.core.GoalContribution
@@ -20,9 +24,12 @@ import co.freno.core.Investment
 import co.freno.core.InvestmentMovement
 import co.freno.core.InvestmentMovementKind
 import co.freno.core.InvestmentType
+import co.freno.core.JournalEntry
 import co.freno.core.MonthlyReport
 import co.freno.core.ReportBuilder
 import co.freno.core.PaymentMethod
+import co.freno.core.Posting
+import co.freno.core.RecurringIncome
 
 // Tablas de Room (PLAN.md, sección 4). Montos en pesos enteros; fechas ISO en hora de Bogotá.
 
@@ -308,5 +315,75 @@ data class MonthlyReportEntity(
 
     companion object {
         fun from(r: MonthlyReport) = MonthlyReportEntity(r.month, r.generatedAt, ReportBuilder.encode(r))
+    }
+}
+
+// --- v9: cuentas unificadas con partida doble (core/Ledger.kt) ---------------------------------
+
+@Entity(tableName = "accounts")
+data class AccountEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val type: String, // "activo" | "pasivo" | "ingreso" | "gasto" | "patrimonio"
+    val kind: String, // "banco" | "billetera" | "efectivo" | "inversion" | "tarjeta" | "credito" | "otra"
+    val institution: String?,
+    val chargesGmf: Boolean,
+    val linkedId: String?,
+    val archived: Boolean,
+) {
+    fun toDomain() = Account(
+        id, name, AccountType.valueOf(type.uppercase()), AccountKind.valueOf(kind.uppercase()),
+        institution, chargesGmf, linkedId, archived,
+    )
+
+    companion object {
+        fun from(a: Account) = AccountEntity(
+            a.id, a.name, a.type.name.lowercase(), a.kind.name.lowercase(), a.institution, a.chargesGmf, a.linkedId, a.archived,
+        )
+    }
+}
+
+/** Encabezado de un asiento. Sus líneas van en [PostingEntity]. */
+@Entity(tableName = "journal_entries", indices = [Index("date"), Index("sourceId")])
+data class JournalEntryEntity(
+    @PrimaryKey val id: String,
+    val date: String,
+    val description: String,
+    val kind: String, // EntryKind en minúsculas
+    val sourceId: String?,
+) {
+    fun toDomain(postings: List<PostingEntity>) = JournalEntry(
+        id, date, description, EntryKind.valueOf(kind.uppercase()),
+        postings.sortedBy { it.lineNo }.map { Posting(it.accountId, it.amount) }, sourceId,
+    )
+
+    companion object {
+        fun from(e: JournalEntry) = JournalEntryEntity(e.id, e.date, e.description, e.kind.name.lowercase(), e.sourceId)
+        fun postingsOf(e: JournalEntry) = e.postings.mapIndexed { i, p -> PostingEntity(e.id, i, p.accountId, p.amount) }
+    }
+}
+
+/** Una línea de un asiento: positiva entra a la cuenta, negativa sale. */
+@Entity(tableName = "postings", primaryKeys = ["entryId", "lineNo"], indices = [Index("accountId")])
+data class PostingEntity(
+    val entryId: String,
+    val lineNo: Int,
+    val accountId: String,
+    val amount: Long,
+)
+
+@Entity(tableName = "recurring_incomes")
+data class RecurringIncomeEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val baseAmount: Long,
+    val toAccountId: String,
+    val day: Int,
+    val incomeAccountId: String,
+) {
+    fun toDomain() = RecurringIncome(id, name, baseAmount, toAccountId, day, incomeAccountId)
+
+    companion object {
+        fun from(r: RecurringIncome) = RecurringIncomeEntity(r.id, r.name, r.baseAmount, r.toAccountId, r.day, r.incomeAccountId)
     }
 }

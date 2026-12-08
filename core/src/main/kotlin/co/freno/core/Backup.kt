@@ -42,11 +42,16 @@ data class Backup(
     val monthlyReports: List<MonthlyReport> = emptyList(),
     /** Desde el formato 4: historial de cargos de cada tarjeta. */
     val cardCharges: List<CardCharge> = emptyList(),
+    /** Desde el formato 5: cuentas unificadas con partida doble. Vacías en copias viejas. */
+    val accounts: List<Account> = emptyList(),
+    val journalEntries: List<JournalEntry> = emptyList(),
+    val recurringIncomes: List<RecurringIncome> = emptyList(),
 ) {
     companion object {
         const val APP_ID = "freno"
-        /** 1: v1.3 · 2: v1.4 (inversiones) · 3: v1.5 (reportes mensuales) · 4: v1.7 (historial de tarjetas). */
-        const val CURRENT_FORMAT = 4
+        /** 1: v1.3 · 2: v1.4 (inversiones) · 3: v1.5 (reportes mensuales) · 4: v1.7 (historial de tarjetas) ·
+         *  5: v2 (cuentas y movimientos de partida doble). */
+        const val CURRENT_FORMAT = 5
     }
 }
 
@@ -102,6 +107,19 @@ object BackupCodec {
         if (b.cardCharges.any { it.amount < 0 || it.installments < 1 || (it.pendingBalance ?: 0) < 0 }) {
             fail("La copia tiene cargos de tarjeta inválidos.")
         }
+        unique(b.accounts, "cuentas") { it.id }
+        unique(b.journalEntries, "movimientos de cuentas") { it.id }
+        unique(b.recurringIncomes, "ingresos fijos") { it.id }
+        val accounts = b.accounts.associateBy { it.id }
+        b.journalEntries.forEach { e ->
+            if (e.postings.size < 2 || e.postings.sumOf { it.amount } != 0L) {
+                fail("La copia tiene movimientos de cuentas que no cuadran.")
+            }
+            if (e.postings.any { it.accountId !in accounts }) fail("La copia tiene movimientos de una cuenta que no existe.")
+        }
+        if (b.recurringIncomes.any { it.toAccountId !in accounts || it.incomeAccountId !in accounts || it.baseAmount < 0 }) {
+            fail("La copia tiene ingresos fijos inválidos.")
+        }
         if (b.investments.any { it.balance < 0 }) fail("La copia tiene inversiones con saldo negativo.")
         if (b.expenses.any { it.amount < 0 } || b.extraIncomes.any { it.amount < 0 }) {
             fail("La copia tiene montos negativos.")
@@ -120,6 +138,9 @@ object BackupCodec {
             b.cardCharges.size.takeIf { it > 0 }?.let { part(it, "cargo de tarjeta", "cargos de tarjeta") },
         ).plus(
             b.investments.count { !it.archived }.takeIf { it > 0 }?.let { part(it, "inversión", "inversiones") },
+        ).plus(
+            b.accounts.count { !it.archived && it.type == AccountType.ACTIVO && it.kind != AccountKind.INVERSION }
+                .takeIf { it > 0 }?.let { part(it, "cuenta", "cuentas") },
         ).filterNotNull().joinToString(", ")
     }
 }

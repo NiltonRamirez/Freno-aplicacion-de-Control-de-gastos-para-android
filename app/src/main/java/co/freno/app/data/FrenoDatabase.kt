@@ -25,8 +25,12 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         InvestmentMovementEntity::class,
         MonthlyReportEntity::class,
         CardChargeEntity::class,
+        AccountEntity::class,
+        JournalEntryEntity::class,
+        PostingEntity::class,
+        RecurringIncomeEntity::class,
     ],
-    version = 8,
+    version = 9,
     exportSchema = true,
 )
 abstract class FrenoDatabase : RoomDatabase() {
@@ -39,6 +43,7 @@ abstract class FrenoDatabase : RoomDatabase() {
     abstract fun investmentDao(): InvestmentDao
     abstract fun reportDao(): ReportDao
     abstract fun cardChargeDao(): CardChargeDao
+    abstract fun ledgerDao(): LedgerDao
 
     companion object {
         /** v2: tabla de ingresos extra. */
@@ -126,9 +131,39 @@ abstract class FrenoDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v9: cuentas unificadas con partida doble. Solo crea tablas nuevas y vacías; las cuentas y
+         * los saldos iniciales los crea el repositorio al abrir la app (FrenoRepository.ensureLedger).
+         */
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `accounts` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, " +
+                        "`type` TEXT NOT NULL, `kind` TEXT NOT NULL, `institution` TEXT, " +
+                        "`chargesGmf` INTEGER NOT NULL, `linkedId` TEXT, `archived` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `journal_entries` (`id` TEXT NOT NULL, `date` TEXT NOT NULL, " +
+                        "`description` TEXT NOT NULL, `kind` TEXT NOT NULL, `sourceId` TEXT, PRIMARY KEY(`id`))",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_journal_entries_date` ON `journal_entries` (`date`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_journal_entries_sourceId` ON `journal_entries` (`sourceId`)")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `postings` (`entryId` TEXT NOT NULL, `lineNo` INTEGER NOT NULL, " +
+                        "`accountId` TEXT NOT NULL, `amount` INTEGER NOT NULL, PRIMARY KEY(`entryId`, `lineNo`))",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_postings_accountId` ON `postings` (`accountId`)")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `recurring_incomes` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, " +
+                        "`baseAmount` INTEGER NOT NULL, `toAccountId` TEXT NOT NULL, `day` INTEGER NOT NULL, " +
+                        "`incomeAccountId` TEXT NOT NULL, PRIMARY KEY(`id`))",
+                )
+            }
+        }
+
         fun build(context: Context): FrenoDatabase =
             Room.databaseBuilder(context, FrenoDatabase::class.java, "freno.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
                 .build()
     }
 }

@@ -242,3 +242,55 @@ interface ReportDao {
     @Query("DELETE FROM monthly_reports")
     suspend fun deleteAll()
 }
+
+/** v9: cuentas, asientos con sus líneas e ingresos fijos. */
+@Dao
+interface LedgerDao {
+    @Query("SELECT * FROM accounts ORDER BY type, name")
+    fun observeAccounts(): Flow<List<AccountEntity>>
+
+    @Query("SELECT * FROM accounts")
+    suspend fun getAccounts(): List<AccountEntity>
+
+    @Query("SELECT COUNT(*) FROM accounts")
+    suspend fun countAccounts(): Int
+
+    @Upsert
+    suspend fun upsertAccounts(items: List<AccountEntity>)
+
+    @Query("SELECT * FROM journal_entries ORDER BY date DESC, id")
+    fun observeEntries(): Flow<List<JournalEntryEntity>>
+
+    @Query("SELECT * FROM postings")
+    fun observePostings(): Flow<List<PostingEntity>>
+
+    @Query("SELECT * FROM journal_entries")
+    suspend fun getEntries(): List<JournalEntryEntity>
+
+    @Query("SELECT * FROM postings")
+    suspend fun getPostings(): List<PostingEntity>
+
+    @Insert
+    suspend fun insertEntries(items: List<JournalEntryEntity>)
+
+    @Insert
+    suspend fun insertPostings(items: List<PostingEntity>)
+
+    @Query("SELECT * FROM recurring_incomes")
+    suspend fun getRecurringIncomes(): List<RecurringIncomeEntity>
+
+    @Upsert
+    suspend fun upsertRecurringIncomes(items: List<RecurringIncomeEntity>)
+
+    @Query("DELETE FROM postings")
+    suspend fun deleteAllPostings()
+
+    @Query("DELETE FROM journal_entries")
+    suspend fun deleteAllEntries()
+
+    @Query("DELETE FROM recurring_incomes")
+    suspend fun deleteAllRecurringIncomes()
+
+    @Query("DELETE FROM accounts")
+    suspend fun deleteAllAccounts()
+}
