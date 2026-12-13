@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!-- Sin permiso de INTERNET: los datos se quedan solo en el teléfono (PLAN.md, sección 2). -->
+    <!-- Para mostrar "¿Registro este gasto?" con Aprobar / Rechazar / Editar (Android 13 o más nuevo). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <application
         android:name=".FrenoApp"
         android:allowBackup="false"
@@ -14,12 +16,29 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:theme="@style/Theme.Freno">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Lee los avisos de compra de bancos y billeteras. Solo funciona si le das "Acceso a notificaciones". -->
+        <service
+            android:name=".capture.FrenoNotificationListener"
+            android:exported="true"
+            android:label="Freno: gastos desde avisos del banco"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <!-- Botones Aprobar / Rechazar de la notificación de Freno. -->
+        <receiver
+            android:name=".capture.DraftActionReceiver"
+            android:exported="false" />
 
         <!-- Comparte el PDF del reporte mensual sin dar acceso a otros archivos. -->
         <provider

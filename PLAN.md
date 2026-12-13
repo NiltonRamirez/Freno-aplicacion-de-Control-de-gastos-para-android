@@ -457,6 +457,21 @@ Toda la plata pasa por cuentas con partida doble: cada movimiento es un asiento 
 - [ ] Fase 4: dashboard con patrimonio neto, saldo por cuenta, evolución y gastos por categoría.
 - [ ] Fase 5: conciliar con el saldo real del banco o del extracto.
 
+### Gastos desde las notificaciones del banco (acordado el 13 de diciembre de 2026)
+
+Freno lee los avisos de compra con `NotificationListenerService`, saca valor, comercio y tarjeta, y crea un **borrador**. Muestra su propia notificación con Aprobar / Rechazar / Editar; nada se registra sin aprobación. Todo es local. Lógica en `core/Capture.kt`.
+
+- **Fuentes que avisan a Nilton:** BBVA (cuenta de nómina, MC Estándar y Visa Oro), Nu (cuenta y tarjeta de crédito) y Nequi. La MC Clásica no genera avisos. Otros bancos y "Otras apps" quedan apagados y se pueden activar en Ajustes.
+- **Un lector por banco + uno genérico:** cada banco puede tener patrones propios (por ejemplo, el envío con llave de BBVA); si no coinciden, el lector genérico busca el monto en pesos, el comercio y los 4 últimos dígitos. Descarta códigos, compras rechazadas, retiros, pagos a tus tarjetas y publicidad.
+- **Tarjetas:** se distinguen por sus 4 últimos dígitos (asociables en Ajustes y aprendidos al corregir). Sin tarjeta conocida se usa el método por defecto de la fuente (débito si no se eligió).
+- **Traspasos entre tus cuentas:** un envío y una llegada del mismo valor en dos fuentes, con menos de 10 minutos de diferencia, no son gasto (por ejemplo, BBVA → Nequi).
+- **Repetidos:** el mismo valor en 10 minutos, sin tarjeta ni comercio distintos, cuenta una vez (app y SMS).
+- Los borradores no van en la copia de seguridad; los ya decididos se borran a los 30 días.
+
+- [x] Infraestructura común, lector genérico, bandeja "Por revisar", ajustes por fuente y tarjetas por 4 dígitos.
+- [x] BBVA: envío con llave. Nequi: plata recibida.
+- [ ] Patrones de compra con tarjeta de BBVA y Nu, y pago en comercio con Nequi, con avisos reales de Nilton.
+
 ---
 
 ## 10. Pruebas mínimas obligatorias

@@ -197,7 +197,15 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
         }
     }
 
-    suspend fun addExpense(amount: Long, categoryId: String, method: PaymentMethod, note: String?, status: ExpenseStatus) {
+    /** Registra un gasto y devuelve su id. [date] = fecha del gasto si no es hoy (por ejemplo, el del aviso del banco). */
+    suspend fun addExpense(
+        amount: Long,
+        categoryId: String,
+        method: PaymentMethod,
+        note: String?,
+        status: ExpenseStatus,
+        date: LocalDate? = null,
+    ): String {
         val now = ZonedDateTime.now(BOGOTA)
         val expense = Expense(
             id = newId(),
@@ -205,7 +213,7 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
             categoryId = categoryId,
             method = method,
             note = note,
-            date = now.toLocalDate().toString(),
+            date = (date ?: now.toLocalDate()).toString(),
             status = status,
             pausedUntil = if (status == ExpenseStatus.PAUSADO) now.plusHours(24).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME) else null,
             createdAt = now.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME),
@@ -214,6 +222,7 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
             db.expenseDao().insert(ExpenseEntity.from(expense))
             syncCardCharge(expense)
         }
+        return expense.id
     }
 
     suspend fun updateExpense(expense: Expense) = db.withTransaction {

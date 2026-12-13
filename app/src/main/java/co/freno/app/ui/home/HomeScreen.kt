@@ -41,6 +41,7 @@ fun HomeScreen(
     /** Abre los reportes: "" = lista, "yyyy-MM" = ese reporte. */
     onOpenReports: (String) -> Unit,
     onOpenCards: () -> Unit,
+    onOpenDrafts: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val budget = state.budget
@@ -53,6 +54,22 @@ fun HomeScreen(
     ) {
         Text("Freno", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         if (budget.isRescueMode) RescueBanner(budget)
+        val drafts = state.capture.pending.size
+        if (drafts > 0) {
+            Card(Modifier.fillMaxWidth().clickable(onClick = onOpenDrafts)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        if (drafts == 1) "1 gasto del banco por revisar" else "$drafts gastos del banco por revisar",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        "Por ${Money.format(state.capture.pending.sumOf { it.amount })}. Toca para aprobarlos, corregirlos o rechazarlos.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
+        }
         if (pausedReady > 0) {
             Card(Modifier.fillMaxWidth().clickable(onClick = onOpenMovements)) {
                 Text(

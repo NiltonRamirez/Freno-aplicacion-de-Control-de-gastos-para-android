@@ -9,7 +9,11 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import co.freno.app.FrenoApp
+import co.freno.app.capture.CaptureRepository
 import co.freno.app.data.FrenoRepository
+import co.freno.core.CaptureSourceConfig
+import co.freno.core.ExpenseDraft
+import kotlinx.coroutines.flow.combine
 import co.freno.core.Backup
 import co.freno.core.BackupCodec
 import co.freno.core.CardCharge
@@ -30,7 +34,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-class FrenoViewModel(private val app: Application, private val repo: FrenoRepository) : ViewModel(), FrenoActions {
+class FrenoViewModel(
+    private val app: Application,
+    private val repo: FrenoRepository,
+    private val capture: CaptureRepository,
+) : ViewModel(), FrenoActions {
 
     private val _backup = MutableStateFlow(BackupUiState())
     val backup: StateFlow<BackupUiState> = _backup
@@ -88,7 +96,7 @@ class FrenoViewModel(private val app: Application, private val repo: FrenoReposi
 
     fun noticeShown() = _backup.update { it.copy(notice = null) }
 
-    val state: StateFlow<AppUiState?> = repo.observeState()
+    val state: StateFlow<AppUiState?> = combine(repo.observeState(), capture.observe()) { s, c -> s.copy(capture = c) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     init {
@@ -126,11 +134,19 @@ class FrenoViewModel(private val app: Application, private val repo: FrenoReposi
     override fun payDebt(debtId: String, amount: Long, date: String) = io { repo.payDebt(debtId, amount, date) }
     override fun deleteDebtPayment(id: String) = io { repo.deleteDebtPayment(id) }
 
+    override fun approveDraft(id: String, edited: ExpenseDraft?) = io {
+        val ok = capture.approve(id, edited)
+        if (!ok) _backup.update { it.copy(notice = "Elige una categoría para aprobarlo.") }
+    }
+    override fun rejectDraft(id: String) = io { capture.reject(id) }
+    override fun saveCaptureSource(config: CaptureSourceConfig) = io { capture.saveSource(config) }
+    override fun linkCard(last4: String, debtId: String?) = io { capture.linkCard(last4, debtId) }
+
     companion object {
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as FrenoApp
-                FrenoViewModel(app, app.repository)
+                FrenoViewModel(app, app.repository, app.capture)
             }
         }
     }

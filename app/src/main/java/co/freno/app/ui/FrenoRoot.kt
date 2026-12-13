@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import co.freno.app.ui.capture.DraftsScreen
 import co.freno.app.ui.cards.CardsScreen
 import co.freno.app.ui.home.HomeScreen
 import co.freno.app.ui.investments.InvestmentsScreen
@@ -64,8 +65,19 @@ fun FrenoRoot(
     backup: BackupUiState,
     backupActions: BackupActions,
     onShareReport: (MonthlyReport) -> Unit,
+    /** Borrador que pidió abrir la notificación de Freno (Editar), o null. */
+    draftToOpen: String? = null,
+    onDraftOpened: () -> Unit = {},
 ) {
     var tab by rememberSaveable { mutableStateOf(Tab.INICIO) }
+    // Bandeja "Por revisar" encima de las pestañas; el valor es el borrador a editar ("" = solo la lista).
+    var draftsOpen by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(draftToOpen) {
+        val id = draftToOpen ?: return@LaunchedEffect
+        draftsOpen = id
+        onDraftOpened()
+    }
+    PlatformBackHandler(enabled = draftsOpen != null) { draftsOpen = null }
     var showSpend by rememberSaveable { mutableStateOf(false) }
     // Reportes se abren encima de las pestañas; el valor es el mes a mostrar ("" = lista).
     var reportsMonth by rememberSaveable { mutableStateOf<String?>(null) }
@@ -100,7 +112,7 @@ fun FrenoRoot(
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
-            if (state != null && reportsMonth == null && (tab == Tab.INICIO || tab == Tab.MOVIMIENTOS)) {
+            if (state != null && reportsMonth == null && draftsOpen == null && (tab == Tab.INICIO || tab == Tab.MOVIMIENTOS)) {
                 ExtendedFloatingActionButton(onClick = { showSpend = true }, modifier = Modifier.height(64.dp)) {
                     Text("Quiero gastar", style = MaterialTheme.typography.titleMedium)
                 }
@@ -111,7 +123,7 @@ fun FrenoRoot(
                 Tab.entries.forEach { t ->
                     NavigationBarItem(
                         selected = tab == t,
-                        onClick = { tab = t; reportsMonth = null },
+                        onClick = { tab = t; reportsMonth = null; draftsOpen = null },
                         icon = { Icon(t.icon, contentDescription = null) },
                         label = { Text(t.label) },
                     )
@@ -126,6 +138,21 @@ fun FrenoRoot(
             return@Scaffold
         }
         val modifier = Modifier.padding(padding)
+        draftsOpen?.let { editId ->
+            DraftsScreen(
+                state = state,
+                initialEditId = editId.ifEmpty { null },
+                onApprove = { id, edited ->
+                    actions.approveDraft(id, edited)
+                    val amount = (edited ?: state.capture.pending.firstOrNull { it.id == id })?.amount
+                    say(amount?.let { "Gasto de ${Money.format(it)} registrado" } ?: "Gasto registrado")
+                },
+                onReject = { actions.rejectDraft(it); say("Descartado: no se registró") },
+                onClose = { draftsOpen = null },
+                modifier = modifier,
+            )
+            return@Scaffold
+        }
         reportsMonth?.let { month ->
             ReportsScreen(
                 state = state,
@@ -150,6 +177,7 @@ fun FrenoRoot(
                     onOpenInvestments = { tab = Tab.INVERSIONES },
                     onOpenReports = { month -> reportsMonth = month },
                     onOpenCards = { tab = Tab.TARJETAS },
+                    onOpenDrafts = { draftsOpen = "" },
                     modifier = modifier,
                 )
             }
@@ -197,6 +225,11 @@ fun FrenoRoot(
                 onSaveDebt = { actions.saveDebt(it); say(if (it.archived) "${it.name} eliminada" else "${it.name} guardada") },
                 onExport = backupActions::requestExport,
                 onImport = backupActions::requestImport,
+                onSaveCaptureSource = { actions.saveCaptureSource(it); say("Guardado") },
+                onLinkCard = { last4, debtId ->
+                    actions.linkCard(last4, debtId)
+                    say(if (debtId == null) "Asociación quitada" else "Tarjeta *$last4 asociada")
+                },
                 modifier = modifier,
             )
         }

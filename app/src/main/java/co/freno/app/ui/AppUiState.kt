@@ -1,5 +1,6 @@
 package co.freno.app.ui
 
+import co.freno.app.capture.CaptureUiState
 import co.freno.core.CardCalculator
 import co.freno.core.CardCharge
 import co.freno.core.CardStatement
@@ -7,7 +8,9 @@ import co.freno.core.Category
 import co.freno.core.DebtPayment
 import co.freno.core.Debt
 import co.freno.core.DebtKind
+import co.freno.core.CaptureSourceConfig
 import co.freno.core.Expense
+import co.freno.core.ExpenseDraft
 import co.freno.core.ExpenseStatus
 import co.freno.core.ExtraIncome
 import co.freno.core.Goal
@@ -55,6 +58,8 @@ data class AppUiState(
     /** Todos los pagos a tarjetas y créditos, del más reciente al más viejo. */
     val debtPayments: List<DebtPayment> = emptyList(),
     val budget: MonthBudget,
+    /** Gastos leídos de los avisos del banco y su configuración. */
+    val capture: CaptureUiState = CaptureUiState(),
 ) {
     fun chargesOf(debtId: String): List<CardCharge> = cardCharges.filter { it.debtId == debtId }
     fun paymentsOf(debtId: String): List<DebtPayment> = debtPayments.filter { it.debtId == debtId }
@@ -150,6 +155,12 @@ interface FrenoActions {
     /** Pago a una tarjeta o crédito: baja el saldo y cuenta como gasto del mes. */
     fun payDebt(debtId: String, amount: Long, date: String)
     fun deleteDebtPayment(id: String)
+    /** Aprueba un borrador leído de un aviso (con los cambios de [edited], si los hay) y lo registra. */
+    fun approveDraft(id: String, edited: ExpenseDraft? = null)
+    fun rejectDraft(id: String)
+    fun saveCaptureSource(config: CaptureSourceConfig)
+    /** Asocia los 4 últimos dígitos a una tarjeta; [debtId] null quita la asociación. */
+    fun linkCard(last4: String, debtId: String?)
 }
 
 /** Estado de la copia de seguridad que muestra la interfaz. */
