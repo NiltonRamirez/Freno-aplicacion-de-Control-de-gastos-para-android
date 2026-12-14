@@ -69,6 +69,15 @@ class CaptureRepository(
     /** Lee un aviso. Si es un gasto de una fuente activa y no está repetido, guarda el borrador y lo devuelve. */
     suspend fun onNotification(n: IncomingNotification): ExpenseDraft? {
         val draft = createDraft(n) ?: return null
+        val sourceName = CaptureSources.byId(draft.sourceId)?.name ?: "Aviso"
+        if (draft.kind == CaptureKind.INGRESO) {
+            val salary = CaptureRules.parseRecurringMarker(draft.categoryId)?.let { (id, month) ->
+                val name = db.ledgerDao().getRecurringIncomes().firstOrNull { it.id == id }?.name ?: "Ingreso fijo"
+                "$name de ${month.month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.forLanguageTag("es-CO"))}"
+            }
+            notifier.show(draft, sourceName, methodLabel = "Llegó a $sourceName", categoryLabel = salary ?: "Ingreso extra")
+            return draft
+        }
         val debts = db.debtDao().getAll().associate { it.id to it.name }
         val category = draft.categoryId?.let { id -> db.categoryDao().getAll().firstOrNull { it.id == id } }
         val method = when (val m = draft.method) {
@@ -78,7 +87,7 @@ class CaptureRepository(
         }
         notifier.show(
             draft,
-            sourceName = CaptureSources.byId(draft.sourceId)?.name ?: "Aviso",
+            sourceName = sourceName,
             methodLabel = method,
             categoryLabel = category?.let { "${it.icon} ${it.name}" },
         )
@@ -114,33 +123,35 @@ class CaptureRepository(
             cardLast4 = parsed.cardLast4,
             kind = parsed.kind,
             method = CaptureRules.method(parsed.cardLast4, config.defaultMethod, links, cards),
-            categoryId = CaptureRules.suggestCategory(parsed.merchant, learned, categories),
+            categoryId = if (parsed.kind == CaptureKind.INGRESO) salaryMarker(source.id, n.postedAtMillis, parsed.amount)
+            else CaptureRules.suggestCategory(parsed.merchant, learned, categories),
             date = Instant.ofEpochMilli(n.postedAtMillis).atZone(BOGOTA).toLocalDate().toString(),
             postedAtMillis = n.postedAtMillis,
             rawText = n.text.take(500),
         )
         dao.deleteDecidedBefore(n.postedAtMillis - KEEP_DECIDED_MILLIS)
-        return when {
-            // Plata que llegó: se guarda solo para reconocer traspasos; si cierra un envío pendiente, ese envío
-            // era entre tus cuentas y deja de pedir aprobación.
-            parsed.kind == CaptureKind.INGRESO -> {
-                dao.upsertDraft(ExpenseDraftEntity.from(draft.copy(status = DraftStatus.INGRESO)))
-                if (partner != null) {
-                    dao.upsertDraft(ExpenseDraftEntity.from(partner.copy(status = DraftStatus.TRASPASO)))
-                    notifier.cancel(partner.id)
-                }
-                null
+        // Un envío y una llegada del mismo valor en dos cuentas tuyas: es un traspaso, ni gasto ni ingreso.
+        // Las dos mitades quedan como traspaso y la que estaba esperando aprobación deja de pedirla.
+        if (partner != null) {
+            dao.upsertDraft(ExpenseDraftEntity.from(draft.copy(status = DraftStatus.TRASPASO)))
+            if (partner.status == DraftStatus.PENDIENTE || partner.status == DraftStatus.INGRESO) {
+                dao.upsertDraft(ExpenseDraftEntity.from(partner.copy(status = DraftStatus.TRASPASO)))
+                notifier.cancel(partner.id)
             }
-            // Envío que cierra una llegada en otra cuenta tuya: traspaso, no gasto.
-            partner != null -> {
-                dao.upsertDraft(ExpenseDraftEntity.from(draft.copy(status = DraftStatus.TRASPASO)))
-                null
-            }
-            else -> {
-                dao.upsertDraft(ExpenseDraftEntity.from(draft))
-                draft
-            }
+            return null
         }
+        dao.upsertDraft(ExpenseDraftEntity.from(draft))
+        return draft
+    }
+
+    /** Si la llegada es el salario del mes, la marca para confirmarlo como salario y no como ingreso extra. */
+    private suspend fun salaryMarker(sourceId: String, postedAtMillis: Long, amount: Long): String? {
+        val accountId = CaptureSources.accountBySource[sourceId] ?: return null
+        val recurring = db.ledgerDao().getRecurringIncomes().map { it.toDomain() }
+        if (recurring.isEmpty()) return null
+        val registered = db.ledgerDao().getEntries().mapNotNull { it.sourceId }.toSet()
+        val date = Instant.ofEpochMilli(postedAtMillis).atZone(BOGOTA).toLocalDate()
+        return CaptureRules.salaryFor(date, accountId, amount, recurring, registered)?.let { (r, month) -> CaptureRules.recurringMarker(r, month) }
     }
 
     suspend fun get(id: String): ExpenseDraft? = dao.getDraft(id)?.toDomain()
@@ -155,6 +166,10 @@ class CaptureRepository(
             val current = dao.getDraft(id)?.toDomain() ?: return@withLock false
             if (current.status != DraftStatus.PENDIENTE) return@withLock false
             val d = edited?.copy(id = current.id, status = current.status) ?: current
+            if (d.kind == CaptureKind.INGRESO) {
+                approveIncome(d)
+                return@withLock true
+            }
             val categoryId = d.categoryId ?: return@withLock false
             val sourceName = CaptureSources.byId(d.sourceId)?.name ?: "Aviso"
             val accounts = db.ledgerDao().getAccounts().filterNot { it.archived }.map { it.id }.toSet()
@@ -185,6 +200,27 @@ class CaptureRepository(
         }
         if (ok) notifier.cancel(id)
         return ok
+    }
+
+    /** Llegada de plata aprobada: el salario del mes con su valor real, o un ingreso extra en la cuenta del aviso. */
+    private suspend fun approveIncome(d: ExpenseDraft) {
+        val accounts = db.ledgerDao().getAccounts().filterNot { it.archived }.map { it.id }.toSet()
+        val accountId = CaptureSources.accountBySource[d.sourceId]?.takeIf { it in accounts }
+        val sourceName = CaptureSources.byId(d.sourceId)?.name ?: "Aviso"
+        db.withTransaction {
+            val salary = CaptureRules.parseRecurringMarker(d.categoryId)
+            if (salary != null) {
+                repo.registerRecurringIncome(salary.first, d.amount, salary.second)
+            } else {
+                repo.addExtraIncome(
+                    d.amount,
+                    note = listOfNotNull(d.merchant, "Llegó a $sourceName").joinToString(" · "),
+                    toAccountId = accountId,
+                    date = runCatching { LocalDate.parse(d.date) }.getOrNull(),
+                )
+            }
+            dao.upsertDraft(ExpenseDraftEntity.from(d.copy(status = DraftStatus.APROBADO)))
+        }
     }
 
     suspend fun reject(id: String) {

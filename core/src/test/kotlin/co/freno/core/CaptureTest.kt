@@ -109,8 +109,28 @@ class CaptureTest {
         assertNull(CaptureRules.ownTransferPartner(CaptureKind.INGRESO, 50_000, "bbva", 1_030_000, listOf(envio)))
         assertNull(CaptureRules.ownTransferPartner(CaptureKind.COMPRA, 50_000, "nequi", 1_030_000, listOf(envio)))
         assertNull(CaptureRules.ownTransferPartner(CaptureKind.INGRESO, 50_000, "nequi", 1_000_000 + 3_600_000, listOf(envio)))
+        // Una llegada que todavía espera aprobación también cierra el traspaso.
+        val llegadaPendiente = llegada.copy(status = DraftStatus.PENDIENTE)
+        assertEquals(llegadaPendiente, CaptureRules.ownTransferPartner(CaptureKind.TRANSFERENCIA, 50_000, "bbva", 1_000_000, listOf(llegadaPendiente)))
         // Un envío que Nilton ya aprobó como gasto no se toca.
         assertNull(CaptureRules.ownTransferPartner(CaptureKind.INGRESO, 50_000, "nequi", 1_030_000, listOf(envio.copy(status = DraftStatus.APROBADO))))
+    }
+
+    @Test fun reconoceElSalario() {
+        val salario = RecurringIncome("salario", "Salario", 8_100_000, toAccountId = Seed.BBVA_ID, day = 1)
+        val d = java.time.LocalDate.parse("2027-01-01")
+        assertEquals(salario to java.time.YearMonth.of(2027, 1), CaptureRules.salaryFor(d, Seed.BBVA_ID, 8_050_000, listOf(salario), emptySet()))
+        // Llega un par de días antes: es el de enero.
+        assertEquals(java.time.YearMonth.of(2027, 1), CaptureRules.salaryFor(java.time.LocalDate.parse("2026-12-30"), Seed.BBVA_ID, 8_100_000, listOf(salario), emptySet())?.second)
+        // Otra cuenta, poca plata, lejos del día de pago o ya registrado: es un ingreso extra.
+        assertNull(CaptureRules.salaryFor(d, "nequi", 8_100_000, listOf(salario), emptySet()))
+        assertNull(CaptureRules.salaryFor(d, Seed.BBVA_ID, 50_000, listOf(salario), emptySet()))
+        assertNull(CaptureRules.salaryFor(java.time.LocalDate.parse("2027-01-15"), Seed.BBVA_ID, 8_100_000, listOf(salario), emptySet()))
+        assertNull(CaptureRules.salaryFor(d, Seed.BBVA_ID, 8_100_000, listOf(salario), setOf("salario-2027-01")))
+
+        val marker = CaptureRules.recurringMarker(salario, java.time.YearMonth.of(2027, 1))
+        assertEquals("salario" to java.time.YearMonth.of(2027, 1), CaptureRules.parseRecurringMarker(marker))
+        assertNull(CaptureRules.parseRecurringMarker("comida"))
     }
 
     @Test fun comercioRaroNoInventa() {

@@ -172,10 +172,10 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
     }
 
     /** Llega el ingreso fijo del mes (el salario) con el valor real, que puede ser distinto a la base. */
-    suspend fun registerRecurringIncome(id: String, amount: Long) {
+    suspend fun registerRecurringIncome(id: String, amount: Long, forMonth: YearMonth? = null) {
         db.withTransaction {
             val r = db.ledgerDao().getRecurringIncomes().firstOrNull { it.id == id }?.toDomain() ?: return@withTransaction
-            val month = YearMonth.from(todayInBogota())
+            val month = forMonth ?: YearMonth.from(todayInBogota())
             replaceEntry(LedgerSync.recurringSourceId(r, month), LedgerSync.recurringIncome(r, month, amount, accountMap()))
         }
     }
@@ -483,9 +483,9 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
         }
     }
 
-    suspend fun addExtraIncome(amount: Long, note: String?, toAccountId: String? = null) {
+    suspend fun addExtraIncome(amount: Long, note: String?, toAccountId: String? = null, date: LocalDate? = null) {
         db.withTransaction {
-            val income = ExtraIncome(newId(), amount, todayInBogota().toString(), note, toAccountId)
+            val income = ExtraIncome(newId(), amount, (date ?: todayInBogota()).toString(), note, toAccountId)
             db.extraIncomeDao().insert(ExtraIncomeEntity.from(income))
             replaceEntry(income.id, LedgerSync.extraIncome(income, accountMap()))
         }

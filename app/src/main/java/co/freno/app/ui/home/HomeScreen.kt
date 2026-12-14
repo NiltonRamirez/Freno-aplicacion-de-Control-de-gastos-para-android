@@ -66,12 +66,12 @@ fun HomeScreen(
             Card(Modifier.fillMaxWidth().clickable(onClick = onOpenDrafts)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        if (drafts == 1) "1 gasto del banco por revisar" else "$drafts gastos del banco por revisar",
+                        if (drafts == 1) "1 movimiento del banco por revisar" else "$drafts movimientos del banco por revisar",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        "Por ${Money.format(state.capture.pending.sumOf { it.amount })}. Toca para aprobarlos, corregirlos o rechazarlos.",
+                        "Gastos o ingresos leídos de tus avisos. Toca para aprobarlos, corregirlos o rechazarlos.",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }

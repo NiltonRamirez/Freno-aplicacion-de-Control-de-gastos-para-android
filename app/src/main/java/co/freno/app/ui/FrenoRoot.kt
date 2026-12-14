@@ -144,8 +144,9 @@ fun FrenoRoot(
                 initialEditId = editId.ifEmpty { null },
                 onApprove = { id, edited ->
                     actions.approveDraft(id, edited)
-                    val amount = (edited ?: state.capture.pending.firstOrNull { it.id == id })?.amount
-                    say(amount?.let { "Gasto de ${Money.format(it)} registrado" } ?: "Gasto registrado")
+                    val d = edited ?: state.capture.pending.firstOrNull { it.id == id }
+                    val what = if (d?.kind == co.freno.core.CaptureKind.INGRESO) "Ingreso" else "Gasto"
+                    say(d?.let { "$what de ${Money.format(it.amount)} registrado" } ?: "$what registrado")
                 },
                 onReject = { actions.rejectDraft(it); say("Descartado: no se registró") },
                 onClose = { draftsOpen = null },

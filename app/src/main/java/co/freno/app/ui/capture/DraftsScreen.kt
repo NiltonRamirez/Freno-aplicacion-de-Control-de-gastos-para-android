@@ -39,12 +39,15 @@ import co.freno.app.ui.components.formatDay
 import co.freno.app.ui.theme.DeficitRed
 import co.freno.core.BOGOTA
 import co.freno.core.CaptureKind
+import co.freno.core.CaptureRules
 import co.freno.core.CaptureSources
 import co.freno.core.ExpenseDraft
 import co.freno.core.Money
 import co.freno.core.PaymentMethod
 import java.time.Instant
 import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.util.Locale
 
 private val hourFormat = DateTimeFormatter.ofPattern("h:mm a")
 private val INSTALLMENTS = listOf(1, 2, 3, 6, 12, 24, 36)
@@ -76,7 +79,7 @@ fun DraftsScreen(
         }
         item {
             Text(
-                "Gastos leídos de los avisos de tu banco. Nada se registra hasta que lo apruebes.",
+                "Gastos e ingresos leídos de los avisos de tu banco. Nada se registra hasta que lo apruebes.",
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
@@ -114,6 +117,12 @@ fun DraftsScreen(
 
 private fun sourceName(id: String) = CaptureSources.byId(id)?.name ?: "Aviso"
 
+/** "Salario de enero" si la llegada es el salario; si no, "Ingreso extra". */
+private fun incomeLabel(d: ExpenseDraft): String =
+    CaptureRules.parseRecurringMarker(d.categoryId)?.let { (_, month) ->
+        "Salario de " + month.month.getDisplayName(TextStyle.FULL, Locale.forLanguageTag("es-CO"))
+    } ?: "Ingreso extra"
+
 private fun whenLabel(d: ExpenseDraft): String {
     val at = Instant.ofEpochMilli(d.postedAtMillis).atZone(BOGOTA)
     return "${formatDay(d.date)}, ${at.format(hourFormat)}"
@@ -127,6 +136,10 @@ private fun DraftCard(
     onReject: () -> Unit,
     onEdit: () -> Unit,
 ) {
+    if (draft.kind == CaptureKind.INGRESO) {
+        IncomeDraftCard(draft, onApprove, onReject, onEdit)
+        return
+    }
     val category = draft.categoryId?.let(state::category)
     Card(Modifier.fillMaxWidth().clickable(onClick = onEdit)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -150,6 +163,25 @@ private fun DraftCard(
                 OutlinedButton(onClick = onReject, modifier = Modifier.weight(1f).height(48.dp)) { Text("Rechazar") }
                 OutlinedButton(onClick = onEdit, modifier = Modifier.weight(1f).height(48.dp)) { Text("Editar") }
                 Button(onClick = onApprove, enabled = category != null, modifier = Modifier.weight(1f).height(48.dp)) { Text("Aprobar") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun IncomeDraftCard(draft: ExpenseDraft, onApprove: () -> Unit, onReject: () -> Unit, onEdit: () -> Unit) {
+    Card(Modifier.fillMaxWidth().clickable(onClick = onEdit)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("+ " + Money.format(draft.amount), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(
+                incomeLabel(draft) + (draft.merchant?.let { " de $it" } ?: ""),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Text("Llegó a ${sourceName(draft.sourceId)} · ${whenLabel(draft)}", style = MaterialTheme.typography.bodyMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+                OutlinedButton(onClick = onReject, modifier = Modifier.weight(1f).height(48.dp)) { Text("Rechazar") }
+                OutlinedButton(onClick = onEdit, modifier = Modifier.weight(1f).height(48.dp)) { Text("Editar") }
+                Button(onClick = onApprove, modifier = Modifier.weight(1f).height(48.dp)) { Text("Aprobar") }
             }
         }
     }
@@ -180,6 +212,7 @@ private fun DraftEditDialog(
     var showRaw by remember { mutableStateOf(false) }
 
     val value = amount.toLongOrNull() ?: 0
+    val income = draft.kind == CaptureKind.INGRESO
     val method: PaymentMethod = when (methodKey) {
         "efectivo" -> PaymentMethod.Efectivo
         "debito" -> PaymentMethod.Debito
@@ -188,7 +221,7 @@ private fun DraftEditDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Revisar gasto") },
+        title = { Text(if (income) "Revisar ingreso" else "Revisar gasto") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("${sourceName(draft.sourceId)} · ${whenLabel(draft)}", style = MaterialTheme.typography.bodyMedium)
@@ -196,51 +229,71 @@ private fun DraftEditDialog(
                 OutlinedTextField(
                     value = merchant,
                     onValueChange = { merchant = it.take(40) },
-                    label = { Text(if (draft.kind == CaptureKind.TRANSFERENCIA) "A quién" else "Comercio") },
+                    label = {
+                        Text(
+                            when (draft.kind) {
+                                CaptureKind.TRANSFERENCIA -> "A quién"
+                                CaptureKind.INGRESO -> "De quién (opcional)"
+                                CaptureKind.COMPRA -> "Comercio"
+                            },
+                        )
+                    },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Text("Categoría", style = MaterialTheme.typography.labelLarge)
-                CategoryChips(state.activeCategories, categoryId) { categoryId = it }
-                Text("Pagado con", style = MaterialTheme.typography.labelLarge)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    (listOf("efectivo" to "💵 Efectivo", "debito" to "🏦 Débito") + state.cards.map { it.id to "💳 ${it.name}" })
-                        .forEach { (key, label) ->
-                            FilterChip(
-                                selected = methodKey == key,
-                                onClick = { methodKey = key },
-                                label = { Text(label) },
-                                modifier = Modifier.height(44.dp),
-                            )
-                        }
+                if (income) {
+                    Text(
+                        "${incomeLabel(draft)}: entra a ${sourceName(draft.sourceId)} y suma a lo libre del mes.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
                 }
-                if (method is PaymentMethod.Tarjeta) {
-                    Text("Cuotas", style = MaterialTheme.typography.labelLarge)
+                if (!income) {
+                    Text("Categoría", style = MaterialTheme.typography.labelLarge)
+                    CategoryChips(state.activeCategories, categoryId) { categoryId = it }
+                    Text("Pagado con", style = MaterialTheme.typography.labelLarge)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        INSTALLMENTS.forEach { n ->
-                            FilterChip(selected = installments == n, onClick = { installments = n }, label = { Text("$n") })
-                        }
+                        (listOf("efectivo" to "💵 Efectivo", "debito" to "🏦 Débito") + state.cards.map { it.id to "💳 ${it.name}" })
+                            .forEach { (key, label) ->
+                                FilterChip(
+                                    selected = methodKey == key,
+                                    onClick = { methodKey = key },
+                                    label = { Text(label) },
+                                    modifier = Modifier.height(44.dp),
+                                )
+                            }
                     }
-                    draft.cardLast4?.let {
-                        Text("Freno recordará que la tarjeta *$it es esta.", style = MaterialTheme.typography.bodySmall)
+                    if (method is PaymentMethod.Tarjeta) {
+                        Text("Cuotas", style = MaterialTheme.typography.labelLarge)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            INSTALLMENTS.forEach { n ->
+                                FilterChip(selected = installments == n, onClick = { installments = n }, label = { Text("$n") })
+                            }
+                        }
+                        draft.cardLast4?.let {
+                            Text("Freno recordará que la tarjeta *$it es esta.", style = MaterialTheme.typography.bodySmall)
+                        }
                     }
                 }
                 TextButton(onClick = { showRaw = !showRaw }) { Text(if (showRaw) "Ocultar aviso original" else "Ver aviso original") }
                 if (showRaw) Text(draft.rawText, style = MaterialTheme.typography.bodySmall)
-                TextButton(onClick = onReject) { Text("Rechazar: no es un gasto", color = DeficitRed) }
+                TextButton(onClick = onReject) { Text(if (income) "Rechazar: no es un ingreso" else "Rechazar: no es un gasto", color = DeficitRed) }
             }
         },
         confirmButton = {
             Button(
-                enabled = value > 0 && categoryId != null,
+                enabled = value > 0 && (income || categoryId != null),
                 onClick = {
                     onApprove(
-                        draft.copy(
-                            amount = value,
-                            merchant = merchant.trim().ifEmpty { null },
-                            categoryId = categoryId,
-                            method = method,
-                        ),
+                        if (income) {
+                            draft.copy(amount = value, merchant = merchant.trim().ifEmpty { null })
+                        } else {
+                            draft.copy(
+                                amount = value,
+                                merchant = merchant.trim().ifEmpty { null },
+                                categoryId = categoryId,
+                                method = method,
+                            )
+                        },
                     )
                 },
             ) { Text("Aprobar") }

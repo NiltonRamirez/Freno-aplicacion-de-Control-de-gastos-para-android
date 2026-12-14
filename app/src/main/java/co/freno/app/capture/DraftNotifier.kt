@@ -44,13 +44,18 @@ class DraftNotifier(private val context: Context) {
     fun show(draft: ExpenseDraft, sourceName: String, methodLabel: String, categoryLabel: String?) {
         if (!canNotify()) return // El borrador igual queda en la bandeja "Por revisar".
         ensureChannel()
+        val income = draft.kind == CaptureKind.INGRESO
         val what = if (draft.kind == CaptureKind.TRANSFERENCIA) "Envío" else "Compra"
-        val title = "¿Registro este gasto? ${Money.format(draft.amount)}"
-        val text = listOfNotNull(
-            "$what${draft.merchant?.let { " en $it" } ?: ""}",
-            methodLabel,
-            categoryLabel ?: "Sin categoría",
-        ).joinToString(" · ")
+        val title = (if (income) "¿Registro este ingreso? " else "¿Registro este gasto? ") + Money.format(draft.amount)
+        val text = if (income) {
+            listOfNotNull(draft.merchant?.let { "De $it" }, methodLabel, categoryLabel).joinToString(" · ")
+        } else {
+            listOfNotNull(
+                "$what${draft.merchant?.let { " en $it" } ?: ""}",
+                methodLabel,
+                categoryLabel ?: "Sin categoría",
+            ).joinToString(" · ")
+        }
 
         val builder = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_freno)
@@ -62,11 +67,10 @@ class DraftNotifier(private val context: Context) {
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setWhen(draft.postedAtMillis)
             .setShowWhen(true)
-        if (draft.categoryId != null) {
-            builder.addAction(0, "Aprobar", actionIntent(draft.id, DraftActionReceiver.ACTION_APPROVE))
-        }
+        val ready = income || draft.categoryId != null
+        if (ready) builder.addAction(0, "Aprobar", actionIntent(draft.id, DraftActionReceiver.ACTION_APPROVE))
         builder.addAction(0, "Rechazar", actionIntent(draft.id, DraftActionReceiver.ACTION_REJECT))
-        builder.addAction(0, if (draft.categoryId == null) "Elegir categoría" else "Editar", openIntent(draft.id))
+        builder.addAction(0, if (ready) "Editar" else "Elegir categoría", openIntent(draft.id))
 
         try {
             NotificationManagerCompat.from(context).notify(TAG, notificationId(draft.id), builder.build())

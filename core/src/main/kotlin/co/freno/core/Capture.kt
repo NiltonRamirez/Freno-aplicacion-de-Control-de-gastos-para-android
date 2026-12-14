@@ -275,8 +275,9 @@ data class CaptureSourceConfig(
 )
 
 /**
- * PENDIENTE espera decisión. TRASPASO = envío entre tus propias cuentas (no es gasto; Freno lo
- * reconoce solo). INGRESO = registro interno de plata que llegó, para reconocer esos traspasos.
+ * PENDIENTE espera decisión. TRASPASO = envío entre tus propias cuentas (no es gasto ni ingreso;
+ * Freno lo reconoce solo). INGRESO = plata que llegó y se guardó sin preguntar (versiones de prueba
+ * anteriores); hoy las llegadas son borradores PENDIENTE de tipo [CaptureKind.INGRESO].
  */
 enum class DraftStatus { PENDIENTE, APROBADO, RECHAZADO, TRASPASO, INGRESO }
 
@@ -356,13 +357,55 @@ object CaptureRules {
             CaptureKind.TRANSFERENCIA -> CaptureKind.INGRESO
             CaptureKind.COMPRA -> return null
         }
-        val partnerStatus = if (partnerKind == CaptureKind.INGRESO) setOf(DraftStatus.INGRESO) else setOf(DraftStatus.PENDIENTE)
+        val partnerStatus = if (partnerKind == CaptureKind.INGRESO) setOf(DraftStatus.INGRESO, DraftStatus.PENDIENTE) else setOf(DraftStatus.PENDIENTE)
         return recent
             .filter {
                 it.kind == partnerKind && it.status in partnerStatus && it.amount == amount && it.sourceId != sourceId &&
                     kotlin.math.abs(it.postedAtMillis - postedAtMillis) <= DUPLICATE_WINDOW_MILLIS
             }
             .minByOrNull { kotlin.math.abs(it.postedAtMillis - postedAtMillis) }
+    }
+
+    /** Prefijo de [ExpenseDraft.categoryId] en un ingreso que es el salario: "recurrente:<id>:<yyyy-MM>". */
+    const val RECURRING_PREFIX = "recurrente:"
+
+    /** Días antes o después del día de pago en que una llegada a la cuenta del salario se toma como el salario. */
+    const val SALARY_WINDOW_DAYS = 3L
+
+    /**
+     * Si una llegada de plata es el salario (u otro ingreso fijo): llega a su cuenta, cerca del día de
+     * pago (hasta [SALARY_WINDOW_DAYS] antes o después), es al menos la mitad del valor base y ese mes
+     * aún no se ha registrado. Devuelve el ingreso fijo y el mes al que corresponde.
+     */
+    fun salaryFor(
+        date: java.time.LocalDate,
+        accountId: String?,
+        amount: Long,
+        recurring: List<RecurringIncome>,
+        registeredSourceIds: Set<String>,
+    ): Pair<RecurringIncome, java.time.YearMonth>? {
+        accountId ?: return null
+        for (r in recurring) {
+            if (r.toAccountId != accountId || amount * 2 < r.baseAmount) continue
+            val here = java.time.YearMonth.from(date)
+            for (month in listOf(here, here.plusMonths(1), here.minusMonths(1))) {
+                val payday = LedgerSync.recurringDate(r, month)
+                val days = kotlin.math.abs(java.time.temporal.ChronoUnit.DAYS.between(payday, date))
+                if (days <= SALARY_WINDOW_DAYS && LedgerSync.recurringSourceId(r, month) !in registeredSourceIds) return r to month
+            }
+        }
+        return null
+    }
+
+    fun recurringMarker(r: RecurringIncome, month: java.time.YearMonth) = "$RECURRING_PREFIX${r.id}:$month"
+
+    /** Lee "recurrente:<id>:<yyyy-MM>" de vuelta. */
+    fun parseRecurringMarker(categoryId: String?): Pair<String, java.time.YearMonth>? {
+        if (categoryId == null || !categoryId.startsWith(RECURRING_PREFIX)) return null
+        val rest = categoryId.removePrefix(RECURRING_PREFIX)
+        val id = rest.substringBeforeLast(':')
+        val month = runCatching { java.time.YearMonth.parse(rest.substringAfterLast(':')) }.getOrNull() ?: return null
+        return id to month
     }
 
     /** Llave para recordar comercios: "EXITO CALLE 80 #123" y "Éxito Calle 80" quedan iguales. */

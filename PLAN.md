@@ -466,6 +466,7 @@ Freno lee los avisos de compra con `NotificationListenerService`, saca valor, co
 - **Un lector por banco + uno genérico:** cada banco puede tener patrones propios (por ejemplo, el envío con llave de BBVA); si no coinciden, el lector genérico busca el monto en pesos, el comercio y los 4 últimos dígitos. Descarta códigos, compras rechazadas, retiros, pagos a tus tarjetas y publicidad.
 - **Tarjetas:** se distinguen por sus 4 últimos dígitos (asociables en Ajustes y aprendidos al corregir). Sin tarjeta conocida se usa el método por defecto de la fuente (débito si no se eligió).
 - **Traspasos entre tus cuentas:** un envío y una llegada del mismo valor en dos fuentes, con menos de 10 minutos de diferencia, no son gasto (por ejemplo, BBVA → Nequi).
+- **Ingresos:** la plata que llega a BBVA, Nu o Nequi se pide como "¿Registro este ingreso?". Al aprobarla es un ingreso extra en esa cuenta. Si llega a la cuenta del salario hasta 3 días antes o después del día de pago, es al menos la mitad del valor base y ese mes no se ha registrado, se confirma como el salario del mes con el valor real (no como ingreso extra).
 - **Repetidos:** el mismo valor en 10 minutos, sin tarjeta ni comercio distintos, cuenta una vez (app y SMS).
 - Los borradores no van en la copia de seguridad; los ya decididos se borran a los 30 días.
 
