@@ -45,6 +45,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import co.freno.app.ui.AppUiState
 import co.freno.app.ui.PlatformBackHandler
+import co.freno.app.ui.components.AccountChips
 import co.freno.app.ui.components.MoneyField
 import co.freno.app.ui.components.SectionTitle
 import co.freno.app.ui.components.formatDay
@@ -79,7 +80,7 @@ fun CardsScreen(
     state: AppUiState,
     onSaveCharge: (CardCharge) -> Unit,
     onDeleteCharge: (String) -> Unit,
-    onPay: (debtId: String, amount: Long, date: String) -> Unit,
+    onPay: (debtId: String, amount: Long, date: String, fromAccountId: String?) -> Unit,
     onDeletePayment: (String) -> Unit,
     onSaveCard: (Debt) -> Unit,
     modifier: Modifier = Modifier,
@@ -140,7 +141,7 @@ private fun CardDetail(
     onBack: () -> Unit,
     onSaveCharge: (CardCharge) -> Unit,
     onDeleteCharge: (String) -> Unit,
-    onPay: (debtId: String, amount: Long, date: String) -> Unit,
+    onPay: (debtId: String, amount: Long, date: String, fromAccountId: String?) -> Unit,
     onDeletePayment: (String) -> Unit,
     onSaveCard: (Debt) -> Unit,
     modifier: Modifier,
@@ -263,7 +264,13 @@ private fun CardDetail(
         )
     }
     if (paying) {
-        PayDialog(card, today, onDismiss = { paying = false }, onPay = { amount, date -> paying = false; onPay(card.id, amount, date) })
+        PayDialog(
+            state,
+            card,
+            today,
+            onDismiss = { paying = false },
+            onPay = { amount, date, accountId -> paying = false; onPay(card.id, amount, date, accountId) },
+        )
     }
     if (editingDates) {
         DatesDialog(card, onDismiss = { editingDates = false }, onSave = { editingDates = false; onSaveCard(it) })
@@ -489,8 +496,9 @@ private fun ChargeDialog(
 }
 
 @Composable
-private fun PayDialog(card: Debt, today: LocalDate, onDismiss: () -> Unit, onPay: (Long, String) -> Unit) {
+private fun PayDialog(state: AppUiState, card: Debt, today: LocalDate, onDismiss: () -> Unit, onPay: (Long, String, String?) -> Unit) {
     var amount by remember { mutableStateOf("") }
+    var accountId by remember { mutableStateOf(state.ledger.moneyAccounts.firstOrNull()?.id) }
     var date by remember { mutableStateOf(today.input()) }
     val planned = card.monthlyPayment + card.monthlyFees
     val parsed = parseInputDate(date)
@@ -510,6 +518,10 @@ private fun PayDialog(card: Debt, today: LocalDate, onDismiss: () -> Unit, onPay
                     )
                 }
                 DateField("Fecha del pago", date) { date = it }
+                if (state.ledger.ready) {
+                    Text("¿De qué cuenta sale?", style = MaterialTheme.typography.labelLarge)
+                    AccountChips(state.ledger, accountId) { accountId = it }
+                }
                 if (value > card.balance) {
                     Text(
                         "Es más que el saldo (${Money.format(card.balance)}). El saldo queda en 0.",
@@ -520,7 +532,7 @@ private fun PayDialog(card: Debt, today: LocalDate, onDismiss: () -> Unit, onPay
             }
         },
         confirmButton = {
-            TextButton(onClick = { onPay(value, parsed!!.toString()) }, enabled = value > 0 && parsed != null) { Text("Registrar") }
+            TextButton(onClick = { onPay(value, parsed!!.toString(), accountId) }, enabled = value > 0 && parsed != null) { Text("Registrar") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
     )

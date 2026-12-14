@@ -239,6 +239,9 @@ object CaptureSources {
 
     fun byId(id: String): CaptureSource? = all.firstOrNull { it.id == id }
 
+    /** Cuenta de Freno de cada fuente: de ahí sale la plata de una compra con débito. */
+    val accountBySource = mapOf("bbva" to Seed.BBVA_ID, "nequi" to "nequi", "nu" to "nu")
+
     /**
      * Fuentes activas por defecto la primera vez: las que avisan a Nilton (13 de diciembre de 2026).
      * BBVA: cuenta de nómina, MC Estándar y Visa Oro. Nu: cuenta y tarjeta de crédito. Nequi: cuenta.

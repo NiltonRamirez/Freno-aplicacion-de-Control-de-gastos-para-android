@@ -69,6 +69,7 @@ object SystemAccounts {
     const val GMF = "sys-gasto-4x1000"
     const val FINANCIERO = "sys-gasto-financiero"
     const val AJUSTE = "sys-ajuste"
+    const val OTROS = "sys-gasto-otros"
 
     val all = listOf(
         Account(SALDO_INICIAL, "Saldo inicial", AccountType.PATRIMONIO),
@@ -79,10 +80,14 @@ object SystemAccounts {
         Account(FINANCIERO, "Intereses y cuotas de manejo", AccountType.GASTO),
         // Diferencias al conciliar con el saldo real del banco. Neto: positivo = sobró plata.
         Account(AJUSTE, "Ajustes de saldo", AccountType.INGRESO),
+        // Compras cargadas a mano en el historial de una tarjeta, sin categoría.
+        Account(OTROS, "Otros gastos", AccountType.GASTO),
     )
 
     /** Id de la cuenta de gasto de una categoría. */
     fun forCategory(categoryId: String) = "gasto-$categoryId"
+    fun forDebt(debtId: String) = "deuda-$debtId"
+    fun forInvestment(investmentId: String) = "inv-$investmentId"
 }
 
 class LedgerException(message: String) : IllegalArgumentException(message)
@@ -282,10 +287,10 @@ object LedgerMigration {
         cashAccounts.forEach { (acc, balance) -> open(acc, balance) }
         debts.filter { !it.archived }.forEach { d ->
             val kind = if (d.kind == DebtKind.TARJETA) AccountKind.TARJETA else AccountKind.CREDITO
-            open(Account("deuda-${d.id}", d.name, AccountType.PASIVO, kind, linkedId = d.id), d.balance)
+            open(Account(SystemAccounts.forDebt(d.id), d.name, AccountType.PASIVO, kind, linkedId = d.id), d.balance)
         }
         investments.filter { !it.archived }.forEach { i ->
-            open(Account("inv-${i.id}", i.name, AccountType.ACTIVO, AccountKind.INVERSION, i.institution, linkedId = i.id), i.balance)
+            open(Account(SystemAccounts.forInvestment(i.id), i.name, AccountType.ACTIVO, AccountKind.INVERSION, i.institution, linkedId = i.id), i.balance)
         }
         return Result(accounts, openings)
     }

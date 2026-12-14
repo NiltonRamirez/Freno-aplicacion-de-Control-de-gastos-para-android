@@ -18,6 +18,7 @@ import co.freno.core.ExpenseDraft
 import co.freno.core.ExpenseStatus
 import co.freno.core.IncomingNotification
 import co.freno.core.PaymentMethod
+import co.freno.core.Seed
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.sync.Mutex
@@ -156,6 +157,12 @@ class CaptureRepository(
             val d = edited?.copy(id = current.id, status = current.status) ?: current
             val categoryId = d.categoryId ?: return@withLock false
             val sourceName = CaptureSources.byId(d.sourceId)?.name ?: "Aviso"
+            val accounts = db.ledgerDao().getAccounts().filterNot { it.archived }.map { it.id }.toSet()
+            val accountId = when (d.method) {
+                is PaymentMethod.Tarjeta -> null
+                PaymentMethod.Efectivo -> Seed.EFECTIVO_ID
+                PaymentMethod.Debito -> CaptureSources.accountBySource[d.sourceId]
+            }?.takeIf { it in accounts }
             db.withTransaction {
                 val expenseId = repo.addExpense(
                     amount = d.amount,
@@ -163,6 +170,7 @@ class CaptureRepository(
                     method = d.method,
                     note = d.note(sourceName),
                     status = ExpenseStatus.CONFIRMADO,
+                    accountId = accountId,
                     date = runCatching { LocalDate.parse(d.date) }.getOrNull(),
                 )
                 dao.upsertDraft(ExpenseDraftEntity.from(d.copy(status = DraftStatus.APROBADO, expenseId = expenseId)))

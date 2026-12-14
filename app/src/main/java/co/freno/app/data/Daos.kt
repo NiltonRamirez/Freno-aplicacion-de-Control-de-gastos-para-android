@@ -279,6 +279,18 @@ interface LedgerDao {
     @Query("SELECT * FROM recurring_incomes")
     suspend fun getRecurringIncomes(): List<RecurringIncomeEntity>
 
+    @Query("SELECT * FROM recurring_incomes")
+    fun observeRecurringIncomes(): Flow<List<RecurringIncomeEntity>>
+
+    @Query("SELECT * FROM journal_entries WHERE sourceId = :sourceId")
+    suspend fun getEntriesBySource(sourceId: String): List<JournalEntryEntity>
+
+    @Query("DELETE FROM postings WHERE entryId IN (SELECT id FROM journal_entries WHERE sourceId = :sourceId)")
+    suspend fun deletePostingsBySource(sourceId: String)
+
+    @Query("DELETE FROM journal_entries WHERE sourceId = :sourceId")
+    suspend fun deleteEntriesBySource(sourceId: String)
+
     @Upsert
     suspend fun upsertRecurringIncomes(items: List<RecurringIncomeEntity>)
 

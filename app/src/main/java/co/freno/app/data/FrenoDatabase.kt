@@ -34,7 +34,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CardLinkEntity::class,
         MerchantCategoryEntity::class,
     ],
-    version = 10,
+    version = 11,
     exportSchema = true,
 )
 abstract class FrenoDatabase : RoomDatabase() {
@@ -166,8 +166,18 @@ abstract class FrenoDatabase : RoomDatabase() {
             }
         }
 
-        /** v10: borradores de gastos leídos de los avisos del banco y su configuración. Solo crea tablas nuevas. */
+        /** v10: cada gasto, pago, ingreso y movimiento de inversión guarda su cuenta. Solo agrega columnas. */
         val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `expenses` ADD COLUMN `accountId` TEXT")
+                db.execSQL("ALTER TABLE `debt_payments` ADD COLUMN `fromAccountId` TEXT")
+                db.execSQL("ALTER TABLE `extra_incomes` ADD COLUMN `toAccountId` TEXT")
+                db.execSQL("ALTER TABLE `investment_movements` ADD COLUMN `accountId` TEXT")
+            }
+        }
+
+        /** v11: borradores de gastos leídos de los avisos del banco y su configuración. Solo crea tablas nuevas. */
+        val MIGRATION_10_11 = object : Migration(10, 11) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
                     "CREATE TABLE IF NOT EXISTS `expense_drafts` (`id` TEXT NOT NULL, `sourceId` TEXT NOT NULL, " +
@@ -194,7 +204,7 @@ abstract class FrenoDatabase : RoomDatabase() {
 
         fun build(context: Context): FrenoDatabase =
             Room.databaseBuilder(context, FrenoDatabase::class.java, "freno.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
                 .build()
     }
 }
