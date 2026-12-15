@@ -98,7 +98,10 @@ object GenericParser {
         "recibiste", "te envio", "te enviaron", "te llego", "te llegaron", "te consignaron", "consignacion recibida",
         "deposito recibido", "transferencia recibida",
     )
-    private val transferWords = listOf("enviaste", "transferiste", "transferencia", "envio de dinero", "pagaste a")
+    private val transferWords = listOf(
+        "enviaste", "transferiste", "transferencia", "envio de dinero", "envio de plata", "envio con llave",
+        "envio por", "pagaste a",
+    )
     private val purchaseWords = listOf(
         "compra", "compraste", "pagaste", "pago en", "pago por", "pago a ", "debito", "debitamos", "cargo", "cobro",
         "transaccion", "usaste tu", "utilizaste",

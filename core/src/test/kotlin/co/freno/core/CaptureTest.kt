@@ -68,6 +68,19 @@ class CaptureTest {
         ).forEach { assertNull(GenericParser.parse(it), it) }
     }
 
+    // Aviso real de Nequi (15 de diciembre de 2026): envío a la cuenta de otra persona.
+    @Test fun nequiEnvioDePlata() {
+        val nequi = CaptureSources.byId("nequi")!!
+        val r = nequi.parse(
+            "Envío de plata exitoso. Te contamos que el envío de plata por \$30.000 fue exitoso. " +
+                "Puedes revisar en tu app el detalle del movimiento.",
+        )
+        assertNotNull(r)
+        assertEquals(30_000L, r.amount)
+        assertEquals(CaptureKind.TRANSFERENCIA, r.kind)
+        assertNull(r.merchant)
+    }
+
     @Test fun plataQueLlegaEsIngreso() {
         listOf(
             "Te enviaron plata por Bre-B. Te enviaron \$50.000. Entra a tu app y revisa tu saldo.",
