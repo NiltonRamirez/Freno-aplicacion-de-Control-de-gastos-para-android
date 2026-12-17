@@ -1,5 +1,6 @@
 package co.freno.app
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -11,15 +12,32 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import co.freno.app.capture.DraftNotifier
 import co.freno.app.ui.BackupActions
 import co.freno.app.ui.FrenoRoot
 import co.freno.app.ui.FrenoViewModel
 import co.freno.app.ui.reports.ReportPdf
 import co.freno.app.ui.theme.FrenoTheme
+import kotlinx.coroutines.flow.MutableStateFlow
 
 class MainActivity : ComponentActivity() {
+    /** Borrador que pidió abrir la notificación "¿Registro este gasto?" (Editar o tocar el aviso). */
+    private val draftToOpen = MutableStateFlow<String?>(null)
+
+    private fun readDraft(intent: Intent?) {
+        if (intent?.action == DraftNotifier.ACTION_OPEN_DRAFT) {
+            draftToOpen.value = intent.getStringExtra(DraftNotifier.EXTRA_DRAFT_ID)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        readDraft(intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) readDraft(intent)
         enableEdgeToEdge()
         setContent {
             FrenoTheme {
@@ -45,9 +63,13 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 val context = LocalContext.current
-                FrenoRoot(state, vm, backup, backupActions, onShareReport = { report ->
-                    runCatching { ReportPdf.share(context, report) }
-                })
+                val openDraft by draftToOpen.collectAsStateWithLifecycle()
+                FrenoRoot(
+                    state, vm, backup, backupActions,
+                    onShareReport = { report -> runCatching { ReportPdf.share(context, report) } },
+                    draftToOpen = openDraft,
+                    onDraftOpened = { draftToOpen.value = null },
+                )
             }
         }
     }

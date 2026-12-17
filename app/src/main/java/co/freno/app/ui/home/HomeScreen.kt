@@ -44,6 +44,7 @@ fun HomeScreen(
     /** Abre los reportes: "" = lista, "yyyy-MM" = ese reporte. */
     onOpenReports: (String) -> Unit,
     onOpenCards: () -> Unit,
+    onOpenDrafts: () -> Unit,
     onRegisterIncome: (id: String, amount: Long) -> Unit,
     onAddAccount: (name: String, kind: AccountKind, openingBalance: Long, chargesGmf: Boolean) -> Unit,
     onMoveMoney: (fromId: String, toId: String, amount: Long, note: String?) -> Unit,
@@ -60,6 +61,22 @@ fun HomeScreen(
         Text("Freno", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         state.ledger.pendingIncomes.forEach { SalaryBanner(state, it, onRegisterIncome) }
         if (budget.isRescueMode) RescueBanner(budget)
+        val drafts = state.capture.pending.size
+        if (drafts > 0) {
+            Card(Modifier.fillMaxWidth().clickable(onClick = onOpenDrafts)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        if (drafts == 1) "1 movimiento del banco por revisar" else "$drafts movimientos del banco por revisar",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        "Gastos o ingresos leídos de tus avisos. Toca para aprobarlos, corregirlos o rechazarlos.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
+        }
         if (pausedReady > 0) {
             Card(Modifier.fillMaxWidth().clickable(onClick = onOpenMovements)) {
                 Text(

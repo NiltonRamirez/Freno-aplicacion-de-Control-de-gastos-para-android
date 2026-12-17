@@ -29,8 +29,12 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         JournalEntryEntity::class,
         PostingEntity::class,
         RecurringIncomeEntity::class,
+        ExpenseDraftEntity::class,
+        CaptureSourceEntity::class,
+        CardLinkEntity::class,
+        MerchantCategoryEntity::class,
     ],
-    version = 10,
+    version = 11,
     exportSchema = true,
 )
 abstract class FrenoDatabase : RoomDatabase() {
@@ -44,6 +48,7 @@ abstract class FrenoDatabase : RoomDatabase() {
     abstract fun reportDao(): ReportDao
     abstract fun cardChargeDao(): CardChargeDao
     abstract fun ledgerDao(): LedgerDao
+    abstract fun captureDao(): CaptureDao
 
     companion object {
         /** v2: tabla de ingresos extra. */
@@ -171,9 +176,35 @@ abstract class FrenoDatabase : RoomDatabase() {
             }
         }
 
+        /** v11: borradores de gastos leídos de los avisos del banco y su configuración. Solo crea tablas nuevas. */
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `expense_drafts` (`id` TEXT NOT NULL, `sourceId` TEXT NOT NULL, " +
+                        "`amount` INTEGER NOT NULL, `merchant` TEXT, `cardLast4` TEXT, `kind` TEXT NOT NULL, " +
+                        "`methodType` TEXT NOT NULL, `methodDebtId` TEXT, `methodInstallments` INTEGER, `categoryId` TEXT, " +
+                        "`date` TEXT NOT NULL, `postedAtMillis` INTEGER NOT NULL, `rawText` TEXT NOT NULL, " +
+                        "`status` TEXT NOT NULL, `expenseId` TEXT, PRIMARY KEY(`id`))",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_expense_drafts_status` ON `expense_drafts` (`status`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_expense_drafts_postedAtMillis` ON `expense_drafts` (`postedAtMillis`)")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `capture_sources` (`sourceId` TEXT NOT NULL, `enabled` INTEGER NOT NULL, " +
+                        "`methodType` TEXT, `methodDebtId` TEXT, PRIMARY KEY(`sourceId`))",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `card_links` (`last4` TEXT NOT NULL, `debtId` TEXT NOT NULL, PRIMARY KEY(`last4`))",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `merchant_categories` (`merchantKey` TEXT NOT NULL, `categoryId` TEXT NOT NULL, " +
+                        "PRIMARY KEY(`merchantKey`))",
+                )
+            }
+        }
+
         fun build(context: Context): FrenoDatabase =
             Room.databaseBuilder(context, FrenoDatabase::class.java, "freno.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
                 .build()
     }
 }

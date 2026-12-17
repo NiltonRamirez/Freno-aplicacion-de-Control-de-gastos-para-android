@@ -40,6 +40,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import co.freno.app.ui.AppUiState
 import co.freno.app.ui.UserSettings
+import co.freno.app.ui.capture.CaptureSettingsCard
+import co.freno.core.CaptureSourceConfig
 import co.freno.app.ui.components.MoneyField
 import co.freno.app.ui.components.SectionTitle
 import co.freno.app.ui.components.formatDay
@@ -60,6 +62,8 @@ fun SettingsScreen(
     onSaveDebt: (Debt) -> Unit,
     onExport: () -> Unit,
     onImport: () -> Unit,
+    onSaveCaptureSource: (CaptureSourceConfig) -> Unit,
+    onLinkCard: (last4: String, debtId: String?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var editingCategory by remember { mutableStateOf<Category?>(null) }
@@ -75,6 +79,13 @@ fun SettingsScreen(
 
         item { SectionTitle("Copia de seguridad") }
         item { BackupCard(state.lastBackupDate, onExport, onImport) }
+
+        item { SectionTitle("Gastos desde avisos del banco") }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                CaptureSettingsCard(state, onSaveCaptureSource, onLinkCard)
+            }
+        }
 
         item { SectionTitle("Ingreso") }
         item { IncomeCard(state.settings, onSaveSettings) }

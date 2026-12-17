@@ -25,7 +25,7 @@ El plan original describía una PWA (React + Dexie). En Android se usa:
 React → Jetpack Compose, Dexie/IndexedDB → Room, `src/lib/*.ts` → módulo `core`,
 Vitest → JUnit, `date-fns-tz` → `java.time` con `America/Bogota`.
 
-## Qué hace (v1.1)
+## Qué hace (v1.8)
 
 - **Inicio**: modo rescate, vida de hoy (baja con cada gasto variable), restante del mes, ingresos extra y "Dinero que no gastaste".
 - **Quiero gastar**: teclado grande, categoría, método (efectivo, débito o cada tarjeta con cuotas) y el freno en vivo con máx. 3 métricas. Botones Pausar 24 h / No lo compro / Confirmar (con "¿Seguro?").
@@ -36,7 +36,8 @@ Vitest → JUnit, `date-fns-tz` → `java.time` con `America/Bogota`.
 - **Reporte mensual**: el 1 de cada mes, al abrir la app, se guarda el reporte del mes que terminó (ingresos, gastos por categoría, lo que el freno te evitó, deudas, intereses pagados frente a ganados y patrimonio neto). También hay una vista parcial del mes en curso y se puede compartir en PDF.
 - **Tarjeta sin intereses**: en Quiero gastar, al elegir una tarjeta, el interruptor "Sin intereses" hace que el freno muestre solo el valor de las cuotas, sin intereses.
 - **Tarjetas**: cada tarjeta tiene su historial de cargos (valor, fecha, cuotas, con o sin interés) y su día de corte y de pago. Con interés, cada cuota se calcula con la tasa mensual de la tarjeta sobre lo que falta de esa compra (cuota fija); sin interés, el valor se reparte en partes iguales. Muestra el próximo cargo estimado (cuotas, intereses y cuota de manejo), los próximos 6 cortes y lo que falta de cada compra. Las compras con tarjeta en Quiero gastar entran solas al historial y suben el saldo. Registrar un pago baja el saldo y cuenta como gasto del mes.
-- Base de datos v8 con migraciones desde v1 a v7: al reinstalar no se pierden los datos.
+- **Gastos desde avisos del banco**: con "Acceso a notificaciones", Freno lee los avisos de BBVA, Nu y Nequi (y de otros bancos si los activas), arma un borrador con valor, comercio y tarjeta y muestra su propia notificación "¿Registro este gasto?" con Aprobar, Rechazar y Editar. Nada se registra sin aprobación. Los borradores también quedan en "Por revisar" desde el Inicio. Las tarjetas se reconocen por sus 4 últimos dígitos (Freno lo aprende al corregir), las categorías por el comercio, los avisos repetidos (app y SMS) cuentan una vez y un envío entre tus cuentas (por ejemplo, de BBVA a Nequi) se reconoce solo y no se pide como gasto. La plata que te llega ("Te enviaron $50.000") llega como "¿Registro este ingreso?": al aprobarla se anota como ingreso extra en esa cuenta, y si es el salario en BBVA cerca del día de pago, se confirma como el salario del mes con su valor real. Todo pasa en el teléfono. Lógica en `core/Capture.kt`.
+- Base de datos v11 con migraciones desde v1: al reinstalar no se pierden los datos.
 
 ## Pendiente (Fase 1)
 

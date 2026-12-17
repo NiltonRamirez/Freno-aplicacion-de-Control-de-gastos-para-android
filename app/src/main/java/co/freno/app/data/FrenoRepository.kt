@@ -172,10 +172,10 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
     }
 
     /** Llega el ingreso fijo del mes (el salario) con el valor real, que puede ser distinto a la base. */
-    suspend fun registerRecurringIncome(id: String, amount: Long) {
+    suspend fun registerRecurringIncome(id: String, amount: Long, forMonth: YearMonth? = null) {
         db.withTransaction {
             val r = db.ledgerDao().getRecurringIncomes().firstOrNull { it.id == id }?.toDomain() ?: return@withTransaction
-            val month = YearMonth.from(todayInBogota())
+            val month = forMonth ?: YearMonth.from(todayInBogota())
             replaceEntry(LedgerSync.recurringSourceId(r, month), LedgerSync.recurringIncome(r, month, amount, accountMap()))
         }
     }
@@ -324,6 +324,10 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
         }
     }
 
+    /**
+     * Registra un gasto y devuelve su id. [date] = fecha del gasto si no es hoy (por ejemplo, la del aviso
+     * del banco).
+     */
     suspend fun addExpense(
         amount: Long,
         categoryId: String,
@@ -331,7 +335,8 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
         note: String?,
         status: ExpenseStatus,
         accountId: String? = null,
-    ) {
+        date: LocalDate? = null,
+    ): String {
         val now = ZonedDateTime.now(BOGOTA)
         val expense = Expense(
             id = newId(),
@@ -339,7 +344,7 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
             categoryId = categoryId,
             method = method,
             note = note,
-            date = now.toLocalDate().toString(),
+            date = (date ?: now.toLocalDate()).toString(),
             status = status,
             pausedUntil = if (status == ExpenseStatus.PAUSADO) now.plusHours(24).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME) else null,
             createdAt = now.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME),
@@ -350,6 +355,7 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
             syncCardCharge(expense)
             syncExpenseEntry(expense, wasConfirmedWithoutEntry = false)
         }
+        return expense.id
     }
 
     suspend fun updateExpense(expense: Expense) = db.withTransaction {
@@ -477,9 +483,9 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
         }
     }
 
-    suspend fun addExtraIncome(amount: Long, note: String?, toAccountId: String? = null) {
+    suspend fun addExtraIncome(amount: Long, note: String?, toAccountId: String? = null, date: LocalDate? = null) {
         db.withTransaction {
-            val income = ExtraIncome(newId(), amount, todayInBogota().toString(), note, toAccountId)
+            val income = ExtraIncome(newId(), amount, (date ?: todayInBogota()).toString(), note, toAccountId)
             db.extraIncomeDao().insert(ExtraIncomeEntity.from(income))
             replaceEntry(income.id, LedgerSync.extraIncome(income, accountMap()))
         }
