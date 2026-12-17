@@ -19,7 +19,13 @@ import co.freno.core.InvestmentCalculator
 import co.freno.core.InvestmentMovement
 import co.freno.core.InvestmentMovementKind
 import co.freno.core.JournalEntry
+import co.freno.core.Ledger
 import co.freno.core.LedgerMigration
+import co.freno.core.LedgerSync
+import co.freno.core.AccountKind
+import co.freno.core.AccountType
+import co.freno.app.ui.LedgerUi
+import java.time.YearMonth
 import co.freno.core.RecurringIncome
 import co.freno.core.Account
 import co.freno.core.PaymentMethod
@@ -100,6 +106,104 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
         return db.ledgerDao().getEntries().map { it.toDomain(lines[it.id].orEmpty()) }
     }
 
+    // ---- Cuentas unificadas: cada registro escribe su asiento (fase 3) ----
+
+    private suspend fun accountMap(): Map<String, Account> = db.ledgerDao().getAccounts().associate { it.id to it.toDomain() }
+
+    private suspend fun ledgerReady(): Boolean = db.ledgerDao().countAccounts() > 0
+
+    private suspend fun hasEntry(sourceId: String): Boolean = db.ledgerDao().getEntriesBySource(sourceId).isNotEmpty()
+
+    /** Reemplaza el asiento de un registro, o lo quita si [entry] es null. Llamar dentro de una transacción. */
+    private suspend fun replaceEntry(sourceId: String, entry: JournalEntry?) {
+        if (!ledgerReady()) return
+        val dao = db.ledgerDao()
+        dao.deletePostingsBySource(sourceId)
+        dao.deleteEntriesBySource(sourceId)
+        if (entry != null) {
+            require(entry.postings.sumOf { it.amount } == 0L) { "El movimiento no cuadra" }
+            dao.insertEntries(listOf(JournalEntryEntity.from(entry)))
+            dao.insertPostings(JournalEntryEntity.postingsOf(entry))
+        }
+    }
+
+    /**
+     * Crea las cuentas que falten (categorías, tarjetas o inversiones nuevas, el efectivo) y actualiza
+     * nombres. Con [openNew], una deuda o inversión nueva arranca con su saldo actual como saldo inicial.
+     */
+    private suspend fun syncAccounts(openNew: Boolean = true) {
+        if (!ledgerReady()) return
+        val existing = accountMap()
+        val debts = db.debtDao().getAll().map { it.toDomain() }
+        val investments = db.investmentDao().getAll().map { it.toDomain() }
+        val changes = LedgerSync.missingOrChanged(existing, db.categoryDao().getAll().map { it.toDomain() }, debts, investments)
+        if (changes.isEmpty()) return
+        db.ledgerDao().upsertAccounts(changes.map(AccountEntity::from))
+        if (!openNew) return
+        val today = todayInBogota().toString()
+        changes.filter { it.id !in existing }.forEach { acc ->
+            val balance = debts.firstOrNull { it.id == acc.linkedId && acc.type == AccountType.PASIVO }?.balance
+                ?: investments.firstOrNull { it.id == acc.linkedId && acc.kind == AccountKind.INVERSION }?.balance
+                ?: 0L
+            if (balance != 0L) {
+                val opening = Ledger.opening("apertura-${acc.id}", acc, balance, today).copy(sourceId = "apertura-${acc.id}")
+                replaceEntry(opening.sourceId!!, opening)
+            }
+        }
+    }
+
+    /** Se llama al abrir la app, después de [ensureLedger]. */
+    suspend fun syncLedgerAccounts() = db.withTransaction { syncAccounts() }
+
+    private suspend fun categoryName(id: String): String? = db.categoryDao().getAll().firstOrNull { it.id == id }?.name
+
+    /**
+     * Escribe el asiento de un gasto. Un gasto que ya estaba confirmado antes de existir las cuentas
+     * no tiene asiento (ya está en los saldos iniciales): editarlo no le crea uno.
+     */
+    private suspend fun syncExpenseEntry(expense: Expense, wasConfirmedWithoutEntry: Boolean) {
+        if (wasConfirmedWithoutEntry) return
+        replaceEntry(expense.id, LedgerSync.expense(expense, accountMap(), categoryName(expense.categoryId)))
+    }
+
+    private suspend fun isLegacyExpense(id: String): Boolean {
+        val old = db.expenseDao().get(id) ?: return false
+        return old.status == "confirmado" && !hasEntry(id)
+    }
+
+    /** Llega el ingreso fijo del mes (el salario) con el valor real, que puede ser distinto a la base. */
+    suspend fun registerRecurringIncome(id: String, amount: Long) {
+        db.withTransaction {
+            val r = db.ledgerDao().getRecurringIncomes().firstOrNull { it.id == id }?.toDomain() ?: return@withTransaction
+            val month = YearMonth.from(todayInBogota())
+            replaceEntry(LedgerSync.recurringSourceId(r, month), LedgerSync.recurringIncome(r, month, amount, accountMap()))
+        }
+    }
+
+    /** Agrega un banco, billetera o efectivo con su saldo real de hoy. */
+    suspend fun addAccount(name: String, kind: AccountKind, openingBalance: Long, chargesGmf: Boolean) {
+        db.withTransaction {
+            val acc = Account(newId(), name, AccountType.ACTIVO, kind, chargesGmf = chargesGmf)
+            db.ledgerDao().upsertAccounts(listOf(AccountEntity.from(acc)))
+            if (openingBalance != 0L) {
+                val opening = Ledger.opening("apertura-${acc.id}", acc, openingBalance, todayInBogota().toString())
+                replaceEntry(opening.id, opening.copy(sourceId = opening.id))
+            }
+        }
+    }
+
+    /** Mueve plata entre tus cuentas (por ejemplo de BBVA a Nequi). Cobra el 4x1000 si la de origen lo cobra. */
+    suspend fun transferBetweenAccounts(fromId: String, toId: String, amount: Long, note: String?) {
+        db.withTransaction {
+            val accounts = accountMap()
+            val from = accounts[fromId] ?: return@withTransaction
+            val to = accounts[toId] ?: return@withTransaction
+            val id = newId()
+            val entry = Ledger.transfer(id, todayInBogota().toString(), from, to, amount, note ?: "${from.name} → ${to.name}")
+            replaceEntry(id, entry.copy(sourceId = id))
+        }
+    }
+
     /** Fecha de hoy en Bogotá; cambia sola a medianoche aunque la app siga abierta. */
     private fun todayTicker(): Flow<LocalDate> = flow {
         while (true) {
@@ -122,6 +226,7 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
         val reports: List<co.freno.core.MonthlyReport>,
         val charges: List<CardCharge>,
         val payments: List<DebtPayment>,
+        val ledger: LedgerUi,
     )
 
     /** Estado completo de la interfaz, recalculado cada vez que cambia algún dato. */
@@ -144,17 +249,38 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
                 runCatching { LocalDate.parse(settings.createdAt.take(10)) }.getOrDefault(today),
             )
         }
+        val ledger = combine(
+            db.ledgerDao().observeAccounts(),
+            db.ledgerDao().observeEntries(),
+            db.ledgerDao().observePostings(),
+            db.ledgerDao().observeRecurringIncomes(),
+        ) { accountRows, entryRows, postingRows, incomeRows ->
+            val lines = postingRows.groupBy { it.entryId }
+            val entries = entryRows.map { it.toDomain(lines[it.id].orEmpty()) }
+            val accounts = accountRows.map { it.toDomain() }
+            val start = LedgerSync.ledgerStart(entries)
+            val registered = entries.mapNotNull { it.sourceId }.toSet()
+            LedgerUi(
+                accounts = accounts,
+                balances = Ledger.balances(accounts, entries),
+                pendingIncomes = if (accounts.isEmpty()) emptyList() else incomeRows.map { it.toDomain() }
+                    .filter { LedgerSync.isRecurringPending(it, today, start, registered) },
+                recentEntries = entries.take(30),
+            )
+        }
         val withReports = combine(
             config,
             db.reportDao().observeAll(),
             db.cardChargeDao().observeAll(),
             db.debtDao().observePayments(),
-        ) { c, reports, charges, payments ->
+            ledger,
+        ) { c, reports, charges, payments, ledgerUi ->
             Extras(
                 c,
                 reports.mapNotNull { runCatching { it.toDomain() }.getOrNull() },
                 charges.map { it.toDomain() },
                 payments.map { it.toDomain() },
+                ledgerUi,
             )
         }
         combine(
@@ -163,7 +289,7 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
             db.extraIncomeDao().observeMonth(monthPrefix),
             lastBackup,
             db.investmentDao().observeMovementsMonth(monthPrefix),
-        ) { (c, reports, charges, payments), expenseRows, incomeRows, backupDate, movementRows ->
+        ) { (c, reports, charges, payments, ledgerUi), expenseRows, incomeRows, backupDate, movementRows ->
             val all = expenseRows.map { it.toDomain() }
             val monthExpenses = all.filter { it.date.startsWith(monthPrefix) }
             val incomes = incomeRows.map { it.toDomain() }
@@ -182,6 +308,7 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
                 investmentMovements = movementRows.map { it.toDomain() },
                 cardCharges = charges,
                 debtPayments = payments,
+                ledger = ledgerUi,
                 lastBackupDate = backupDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
                 budget = BudgetCalculator.compute(
                     income = c.settings.monthlyIncome,
@@ -197,7 +324,14 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
         }
     }
 
-    suspend fun addExpense(amount: Long, categoryId: String, method: PaymentMethod, note: String?, status: ExpenseStatus) {
+    suspend fun addExpense(
+        amount: Long,
+        categoryId: String,
+        method: PaymentMethod,
+        note: String?,
+        status: ExpenseStatus,
+        accountId: String? = null,
+    ) {
         val now = ZonedDateTime.now(BOGOTA)
         val expense = Expense(
             id = newId(),
@@ -209,21 +343,26 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
             status = status,
             pausedUntil = if (status == ExpenseStatus.PAUSADO) now.plusHours(24).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME) else null,
             createdAt = now.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME),
+            accountId = if (method is PaymentMethod.Tarjeta) null else accountId,
         )
         db.withTransaction {
             db.expenseDao().insert(ExpenseEntity.from(expense))
             syncCardCharge(expense)
+            syncExpenseEntry(expense, wasConfirmedWithoutEntry = false)
         }
     }
 
     suspend fun updateExpense(expense: Expense) = db.withTransaction {
+        val legacy = isLegacyExpense(expense.id)
         db.expenseDao().update(ExpenseEntity.from(expense))
         syncCardCharge(expense)
+        syncExpenseEntry(expense, legacy)
     }
 
     suspend fun deleteExpense(id: String) = db.withTransaction {
         db.expenseDao().delete(id)
         removeCardChargeOf(id)
+        replaceEntry(id, null)
     }
 
     suspend fun resolvePaused(expense: Expense, buy: Boolean) {
@@ -233,8 +372,10 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
             expense.copy(status = ExpenseStatus.DESCARTADO, pausedUntil = null)
         }
         db.withTransaction {
+            val legacy = isLegacyExpense(updated.id)
             db.expenseDao().update(ExpenseEntity.from(updated))
             syncCardCharge(updated)
+            syncExpenseEntry(updated, legacy)
         }
     }
 
@@ -292,16 +433,16 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
             if (old != null) adjustDebtBalance(old.debtId, -balanceEffect(old))
             db.cardChargeDao().upsert(CardChargeEntity.from(saved))
             adjustDebtBalance(saved.debtId, balanceEffect(saved))
+            // Un cargo nuevo cargado a mano tiene asiento; uno viejo solo si ya lo tenía.
+            if (old == null || hasEntry(saved.id)) replaceEntry(saved.id, LedgerSync.cardCharge(saved, accountMap()))
             saved.expenseId?.let { db.expenseDao().get(it) }?.toDomain()?.let { e ->
-                db.expenseDao().update(
-                    ExpenseEntity.from(
-                        e.copy(
-                            amount = saved.amount,
-                            date = saved.date,
-                            method = PaymentMethod.Tarjeta(saved.debtId, saved.installments, saved.interestFree),
-                        ),
-                    ),
+                val updated = e.copy(
+                    amount = saved.amount,
+                    date = saved.date,
+                    method = PaymentMethod.Tarjeta(saved.debtId, saved.installments, saved.interestFree),
                 )
+                db.expenseDao().update(ExpenseEntity.from(updated))
+                if (hasEntry(e.id)) syncExpenseEntry(updated, wasConfirmedWithoutEntry = false)
             }
         }
     }
@@ -312,14 +453,17 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
             val old = db.cardChargeDao().get(id)?.toDomain() ?: return@withTransaction
             db.cardChargeDao().delete(id)
             adjustDebtBalance(old.debtId, -balanceEffect(old))
+            replaceEntry(id, null)
         }
     }
 
     /** Pago a una tarjeta o crédito: baja el saldo y cuenta como gasto del mes. */
-    suspend fun payDebt(debtId: String, amount: Long, date: String) {
+    suspend fun payDebt(debtId: String, amount: Long, date: String, fromAccountId: String? = null) {
         db.withTransaction {
-            db.debtDao().insertPayment(DebtPaymentEntity(newId(), debtId, amount, date, extra = false))
+            val payment = DebtPayment(newId(), debtId, amount, date, extra = false, fromAccountId = fromAccountId)
+            db.debtDao().insertPayment(DebtPaymentEntity.from(payment))
             adjustDebtBalance(debtId, -amount)
+            replaceEntry(payment.id, LedgerSync.debtPayment(payment, accountMap()))
         }
     }
 
@@ -329,16 +473,22 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
             val p = db.debtDao().getPayment(id) ?: return@withTransaction
             db.debtDao().deletePayment(id)
             adjustDebtBalance(p.debtId, p.amount)
+            replaceEntry(id, null)
         }
     }
 
-    suspend fun addExtraIncome(amount: Long, note: String?) {
-        db.extraIncomeDao().insert(
-            ExtraIncomeEntity.from(ExtraIncome(newId(), amount, todayInBogota().toString(), note)),
-        )
+    suspend fun addExtraIncome(amount: Long, note: String?, toAccountId: String? = null) {
+        db.withTransaction {
+            val income = ExtraIncome(newId(), amount, todayInBogota().toString(), note, toAccountId)
+            db.extraIncomeDao().insert(ExtraIncomeEntity.from(income))
+            replaceEntry(income.id, LedgerSync.extraIncome(income, accountMap()))
+        }
     }
 
-    suspend fun deleteExtraIncome(id: String) = db.extraIncomeDao().delete(id)
+    suspend fun deleteExtraIncome(id: String) = db.withTransaction {
+        db.extraIncomeDao().delete(id)
+        replaceEntry(id, null)
+    }
 
     suspend fun updateSettings(settings: UserSettings) {
         val current = db.settingsDao().get() ?: return
@@ -349,7 +499,10 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
 
     suspend fun saveCategory(category: Category) {
         val withId = if (category.id.isEmpty()) category.copy(id = newId()) else category
-        db.categoryDao().upsert(CategoryEntity.from(withId))
+        db.withTransaction {
+            db.categoryDao().upsert(CategoryEntity.from(withId))
+            syncAccounts()
+        }
     }
 
     /**
@@ -451,23 +604,32 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
      * Crea (id vacío) o actualiza una inversión. Al crearla se anota la apertura como un movimiento
      * desde tu cuenta, que no cuenta como gasto.
      */
-    suspend fun saveInvestment(inv: Investment) {
+    suspend fun saveInvestment(inv: Investment, fromAccountId: String? = null) {
         db.withTransaction {
             if (inv.id.isEmpty()) {
                 val created = inv.copy(id = newId())
                 db.investmentDao().upsert(InvestmentEntity.from(created))
+                // La cuenta de la inversión arranca en 0: la apertura es plata que sale de tu cuenta.
+                syncAccounts(openNew = false)
                 if (created.balance > 0) {
-                    db.investmentDao().insertMovement(
-                        InvestmentMovementEntity.from(
-                            InvestmentMovement(
-                                newId(), InvestmentMovementKind.APERTURA, null, created.id, created.balance,
-                                todayInBogota().toString(),
-                            ),
-                        ),
+                    val movement = InvestmentMovement(
+                        newId(), InvestmentMovementKind.APERTURA, null, created.id, created.balance,
+                        todayInBogota().toString(), accountId = fromAccountId,
                     )
+                    db.investmentDao().insertMovement(InvestmentMovementEntity.from(movement))
+                    replaceEntry(movement.id, LedgerSync.investmentMovement(movement, accountMap()))
                 }
             } else {
+                val old = db.investmentDao().get(inv.id)?.toDomain()
                 db.investmentDao().upsert(InvestmentEntity.from(inv))
+                syncAccounts()
+                if (old != null && old.balance != inv.balance) {
+                    accountMap()[co.freno.core.SystemAccounts.forInvestment(inv.id)]?.let { acc ->
+                        val id = newId()
+                        Ledger.adjustment(id, todayInBogota().toString(), acc, old.balance, inv.balance)
+                            ?.let { replaceEntry(id, it.copy(sourceId = id)) }
+                    }
+                }
             }
         }
     }
@@ -477,14 +639,12 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
         val (updated, amount) = InvestmentCalculator.accrue(inv, today) ?: return inv
         val days = java.time.temporal.ChronoUnit.DAYS.between(LocalDate.parse(inv.lastAccrualDate ?: inv.startDate), today)
         db.investmentDao().upsert(InvestmentEntity.from(updated))
-        db.investmentDao().insertMovement(
-            InvestmentMovementEntity.from(
-                InvestmentMovement(
-                    newId(), InvestmentMovementKind.RENDIMIENTO, null, inv.id, amount, today.toString(),
-                    if (days > 1) "$days días" else null,
-                ),
-            ),
+        val movement = InvestmentMovement(
+            newId(), InvestmentMovementKind.RENDIMIENTO, null, inv.id, amount, today.toString(),
+            if (days > 1) "$days días" else null,
         )
+        db.investmentDao().insertMovement(InvestmentMovementEntity.from(movement))
+        replaceEntry(movement.id, LedgerSync.investmentMovement(movement, accountMap()))
         return updated
     }
 
@@ -497,7 +657,7 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
     }
 
     /** Mueve saldo entre tu cuenta (id null), cajitas y CDT. Valida igual que la pantalla. */
-    suspend fun transfer(fromId: String?, toId: String?, amount: Long, note: String?) {
+    suspend fun transfer(fromId: String?, toId: String?, amount: Long, note: String?, accountId: String? = null) {
         db.withTransaction {
             val today = todayInBogota()
             // Primero se suma el rendimiento pendiente, para que el cálculo use el saldo correcto.
@@ -507,11 +667,11 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
             require(error == null) { error.orEmpty() }
             from?.let { db.investmentDao().upsert(InvestmentEntity.from(it.copy(balance = it.balance - amount))) }
             to?.let { db.investmentDao().upsert(InvestmentEntity.from(it.copy(balance = it.balance + amount))) }
-            db.investmentDao().insertMovement(
-                InvestmentMovementEntity.from(
-                    InvestmentMovement(newId(), InvestmentMovementKind.TRANSFERENCIA, fromId, toId, amount, today.toString(), note),
-                ),
+            val movement = InvestmentMovement(
+                newId(), InvestmentMovementKind.TRANSFERENCIA, fromId, toId, amount, today.toString(), note, accountId,
             )
+            db.investmentDao().insertMovement(InvestmentMovementEntity.from(movement))
+            replaceEntry(movement.id, LedgerSync.investmentMovement(movement, accountMap()))
         }
     }
 
@@ -528,11 +688,9 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
                 InvestmentEntity.from(inv.copy(balance = bankBalance, lastAccrualDate = today.toString())),
             )
             if (diff != 0L) {
-                db.investmentDao().insertMovement(
-                    InvestmentMovementEntity.from(
-                        InvestmentMovement(newId(), InvestmentMovementKind.AJUSTE, null, investmentId, diff, today.toString()),
-                    ),
-                )
+                val movement = InvestmentMovement(newId(), InvestmentMovementKind.AJUSTE, null, investmentId, diff, today.toString())
+                db.investmentDao().insertMovement(InvestmentMovementEntity.from(movement))
+                replaceEntry(movement.id, LedgerSync.investmentMovement(movement, accountMap()))
             }
         }
     }
@@ -540,7 +698,19 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
     /** Crea (id vacío) o actualiza una deuda. Una deuda nueva arranca con su saldo como saldo inicial. */
     suspend fun saveDebt(debt: Debt) {
         val withId = if (debt.id.isEmpty()) debt.copy(id = newId(), initialBalance = debt.balance) else debt
-        db.debtDao().upsert(DebtEntity.from(withId))
+        db.withTransaction {
+            val old = db.debtDao().get(withId.id)?.toDomain()
+            db.debtDao().upsert(DebtEntity.from(withId))
+            // Una deuda nueva arranca con su saldo; si se corrige el saldo a mano, queda como ajuste.
+            syncAccounts()
+            if (old != null && old.balance != withId.balance) {
+                accountMap()[co.freno.core.SystemAccounts.forDebt(withId.id)]?.let { acc ->
+                    val id = newId()
+                    Ledger.adjustment(id, todayInBogota().toString(), acc, old.balance, withId.balance)
+                        ?.let { replaceEntry(id, it.copy(sourceId = id)) }
+                }
+            }
+        }
     }
 
     companion object {

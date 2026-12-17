@@ -449,11 +449,12 @@ Toda la plata pasa por cuentas con partida doble: cada movimiento es un asiento 
 - **Débitos automáticos:** ninguno. Nilton los desactivó; cada pago de tarjeta o crédito lo registra él desde la cuenta que elija.
 - **Tarjetas:** la compra completa sube la deuda el día de la compra; intereses y cuota de manejo los registra Nilton desde el extracto como gasto financiero. Las cuentas de ahorro no cobran intereses ni cuota de manejo.
 - **MC Clásica (mamá):** la deuda es de Nilton; el nombre solo indica de quién es el plástico.
+- **Efectivo:** cuenta "Efectivo" que arranca en 0.
 - **Historial:** se arranca desde los saldos iniciales al corte, sin reconstruir meses anteriores. Los gastos viejos en efectivo o débito quedan sin cuenta.
 
 - [x] Fase 1: núcleo contable en `core` (cuentas, asientos, saldos, patrimonio, 4x1000, conciliación, migración) con pruebas.
 - [x] Fase 2: tablas de Room, migración con los saldos iniciales y copia de seguridad en formato 5.
-- [ ] Fase 3: cada gasto, pago, ingreso y transferencia pide su cuenta; salario con valor editable el día de pago.
+- [x] Fase 3: cada gasto, pago, ingreso y transferencia pide su cuenta; salario con valor editable el día de pago.
 - [ ] Fase 4: dashboard con patrimonio neto, saldo por cuenta, evolución y gastos por categoría.
 - [ ] Fase 5: conciliar con el saldo real del banco o del extracto.
 

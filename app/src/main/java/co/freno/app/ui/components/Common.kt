@@ -24,6 +24,8 @@ import co.freno.app.ui.theme.DeficitRed
 import co.freno.app.ui.theme.LifeGreen
 import co.freno.app.ui.theme.LifeGrey
 import co.freno.app.ui.theme.LifeYellow
+import co.freno.app.ui.LedgerUi
+import co.freno.core.AccountKind
 import co.freno.core.BudgetCalculator
 import co.freno.core.Category
 import co.freno.core.LifeLevel
@@ -84,6 +86,36 @@ fun CategoryChips(categories: List<Category>, selectedId: String?, onSelect: (St
             )
         }
     }
+}
+
+/**
+ * Elegir una de tus cuentas (BBVA, Nequi, Nu, efectivo…) con su saldo. Si todavía no hay cuentas,
+ * no muestra nada y la app usa la cuenta por defecto.
+ */
+@Composable
+@OptIn(ExperimentalLayoutApi::class)
+fun AccountChips(ledger: LedgerUi, selectedId: String?, onSelect: (String) -> Unit) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        ledger.moneyAccounts.forEach { a ->
+            FilterChip(
+                selected = a.id == selectedId,
+                onClick = { onSelect(a.id) },
+                label = { Text("${accountIcon(a.kind)} ${a.name} · ${Money.format(ledger.balance(a.id))}") },
+                modifier = Modifier.height(44.dp),
+            )
+        }
+    }
+}
+
+fun accountIcon(kind: AccountKind): String = when (kind) {
+    AccountKind.EFECTIVO -> "💵"
+    AccountKind.BILLETERA -> "📱"
+    AccountKind.INVERSION -> "🐷"
+    AccountKind.TARJETA, AccountKind.CREDITO -> "💳"
+    else -> "🏦"
 }
 
 /** Teclado numérico grande para escribir el monto sin abrir el teclado del sistema. */

@@ -102,7 +102,7 @@ class BackupTest {
         val b = withLedger()
         assertEquals(5, b.formatVersion)
         assertEquals(b, BackupCodec.decode(BackupCodec.encode(b)))
-        assertTrue(BackupCodec.summary(b).endsWith("3 cuentas"))
+        assertTrue(BackupCodec.summary(b).endsWith("4 cuentas"))
         // Una copia del formato 4 no trae cuentas: la app las crea al importarla.
         val v4 = BackupCodec.decode(BackupCodec.encode(sample().copy(formatVersion = 4)))
         assertTrue(v4.accounts.isEmpty() && v4.journalEntries.isEmpty())

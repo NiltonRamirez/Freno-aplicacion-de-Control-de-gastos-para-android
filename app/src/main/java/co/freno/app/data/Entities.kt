@@ -151,11 +151,13 @@ data class DebtPaymentEntity(
     val amount: Long,
     val date: String,
     val extra: Boolean,
+    /** v10: cuenta de la que salió el pago. */
+    val fromAccountId: String? = null,
 ) {
-    fun toDomain() = DebtPayment(id, debtId, amount, date, extra)
+    fun toDomain() = DebtPayment(id, debtId, amount, date, extra, fromAccountId)
 
     companion object {
-        fun from(p: DebtPayment) = DebtPaymentEntity(p.id, p.debtId, p.amount, p.date, p.extra)
+        fun from(p: DebtPayment) = DebtPaymentEntity(p.id, p.debtId, p.amount, p.date, p.extra, p.fromAccountId)
     }
 }
 
@@ -203,6 +205,8 @@ data class ExpenseEntity(
     val createdAt: String,
     /** v7: compra con tarjeta sin intereses. */
     @ColumnInfo(defaultValue = "0") val methodInterestFree: Boolean = false,
+    /** v10: cuenta de la que salió (efectivo o débito). */
+    val accountId: String? = null,
 ) {
     fun toDomain() = Expense(
         id = id,
@@ -218,6 +222,7 @@ data class ExpenseEntity(
         status = ExpenseStatus.valueOf(status.uppercase()),
         pausedUntil = pausedUntil,
         createdAt = createdAt,
+        accountId = accountId,
     )
 
     companion object {
@@ -240,6 +245,7 @@ data class ExpenseEntity(
                 pausedUntil = e.pausedUntil,
                 createdAt = e.createdAt,
                 methodInterestFree = (m as? PaymentMethod.Tarjeta)?.interestFree ?: false,
+                accountId = e.accountId,
             )
         }
     }
@@ -251,11 +257,13 @@ data class ExtraIncomeEntity(
     val amount: Long,
     val date: String,
     val note: String?,
+    /** v10: cuenta a la que llegó. */
+    val toAccountId: String? = null,
 ) {
-    fun toDomain() = ExtraIncome(id, amount, date, note)
+    fun toDomain() = ExtraIncome(id, amount, date, note, toAccountId)
 
     companion object {
-        fun from(i: ExtraIncome) = ExtraIncomeEntity(i.id, i.amount, i.date, i.note)
+        fun from(i: ExtraIncome) = ExtraIncomeEntity(i.id, i.amount, i.date, i.note, i.toAccountId)
     }
 }
 
@@ -295,12 +303,14 @@ data class InvestmentMovementEntity(
     val amount: Long,
     val date: String,
     val note: String?,
+    /** v10: cuál de tus cuentas es "tu cuenta" en este movimiento. */
+    val accountId: String? = null,
 ) {
-    fun toDomain() = InvestmentMovement(id, InvestmentMovementKind.valueOf(kind.uppercase()), fromId, toId, amount, date, note)
+    fun toDomain() = InvestmentMovement(id, InvestmentMovementKind.valueOf(kind.uppercase()), fromId, toId, amount, date, note, accountId)
 
     companion object {
         fun from(m: InvestmentMovement) =
-            InvestmentMovementEntity(m.id, m.kind.name.lowercase(), m.fromId, m.toId, m.amount, m.date, m.note)
+            InvestmentMovementEntity(m.id, m.kind.name.lowercase(), m.fromId, m.toId, m.amount, m.date, m.note, m.accountId)
     }
 }
 

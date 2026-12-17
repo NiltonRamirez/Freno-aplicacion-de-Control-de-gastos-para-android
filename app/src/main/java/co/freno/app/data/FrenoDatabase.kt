@@ -30,7 +30,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PostingEntity::class,
         RecurringIncomeEntity::class,
     ],
-    version = 9,
+    version = 10,
     exportSchema = true,
 )
 abstract class FrenoDatabase : RoomDatabase() {
@@ -161,9 +161,19 @@ abstract class FrenoDatabase : RoomDatabase() {
             }
         }
 
+        /** v10: cada gasto, pago, ingreso y movimiento de inversión guarda su cuenta. Solo agrega columnas. */
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `expenses` ADD COLUMN `accountId` TEXT")
+                db.execSQL("ALTER TABLE `debt_payments` ADD COLUMN `fromAccountId` TEXT")
+                db.execSQL("ALTER TABLE `extra_incomes` ADD COLUMN `toAccountId` TEXT")
+                db.execSQL("ALTER TABLE `investment_movements` ADD COLUMN `accountId` TEXT")
+            }
+        }
+
         fun build(context: Context): FrenoDatabase =
             Room.databaseBuilder(context, FrenoDatabase::class.java, "freno.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
                 .build()
     }
 }

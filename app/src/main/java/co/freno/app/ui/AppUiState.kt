@@ -1,6 +1,13 @@
 package co.freno.app.ui
 
+import co.freno.core.Account
+import co.freno.core.AccountKind
+import co.freno.core.AccountType
 import co.freno.core.CardCalculator
+import co.freno.core.JournalEntry
+import co.freno.core.Ledger
+import co.freno.core.RecurringIncome
+import co.freno.core.Seed
 import co.freno.core.CardCharge
 import co.freno.core.CardStatement
 import co.freno.core.Category
@@ -28,6 +35,31 @@ data class UserSettings(
     val hoursWorkedPerMonth: Int,
 )
 
+/** Cuentas unificadas: saldos calculados de todos los movimientos. */
+data class LedgerUi(
+    val accounts: List<Account> = emptyList(),
+    /** Saldo de cada cuenta con su signo natural (en una deuda, lo que se debe). */
+    val balances: Map<String, Long> = emptyMap(),
+    /** Ingresos fijos (el salario) que ya debieron llegar este mes y no se han registrado. */
+    val pendingIncomes: List<RecurringIncome> = emptyList(),
+    /** Últimos movimientos, del más reciente al más viejo. */
+    val recentEntries: List<JournalEntry> = emptyList(),
+) {
+    /** Bancos, billeteras y efectivo: de donde se paga y a donde llega la plata. */
+    val moneyAccounts: List<Account>
+        get() = accounts.filter { it.type == AccountType.ACTIVO && it.kind != AccountKind.INVERSION && !it.archived }
+            .sortedWith(compareBy({ it.id != Seed.BBVA_ID }, { it.kind == AccountKind.EFECTIVO }, { it.name }))
+
+    val ready: Boolean get() = accounts.isNotEmpty()
+
+    fun balance(id: String): Long = balances[id] ?: 0L
+
+    fun name(id: String?): String = accounts.firstOrNull { it.id == id }?.name ?: "BBVA Nómina"
+
+    /** Lo que tienes menos lo que debes. */
+    val netWorth: Long get() = Ledger.netWorth(accounts, balances)
+}
+
 /** Todo lo que la interfaz necesita, ya calculado. */
 data class AppUiState(
     val today: LocalDate,
@@ -54,6 +86,7 @@ data class AppUiState(
     val cardCharges: List<CardCharge> = emptyList(),
     /** Todos los pagos a tarjetas y créditos, del más reciente al más viejo. */
     val debtPayments: List<DebtPayment> = emptyList(),
+    val ledger: LedgerUi = LedgerUi(),
     val budget: MonthBudget,
 ) {
     fun chargesOf(debtId: String): List<CardCharge> = cardCharges.filter { it.debtId == debtId }
@@ -100,9 +133,10 @@ data class AppUiState(
 
     fun category(id: String): Category? = categories.firstOrNull { it.id == id }
 
-    fun methodLabel(method: PaymentMethod): String = when (method) {
-        PaymentMethod.Efectivo -> "Efectivo"
-        PaymentMethod.Debito -> "Débito"
+    /** Con [accountId] dice la cuenta exacta ("Nequi") en vez de "Débito". */
+    fun methodLabel(method: PaymentMethod, accountId: String? = null): String = when (method) {
+        PaymentMethod.Efectivo -> accountId?.let { ledger.accounts.firstOrNull { a -> a.id == it }?.name } ?: "Efectivo"
+        PaymentMethod.Debito -> accountId?.let { ledger.accounts.firstOrNull { a -> a.id == it }?.name } ?: "Débito"
         is PaymentMethod.Tarjeta -> {
             val name = debts.firstOrNull { it.id == method.debtId }?.name ?: "Tarjeta"
             listOfNotNull(
@@ -126,12 +160,20 @@ data class AppUiState(
 
 /** Acciones que la interfaz le pide a la capa de datos. */
 interface FrenoActions {
-    fun registerExpense(amount: Long, categoryId: String, method: PaymentMethod, note: String?, status: ExpenseStatus)
+    /** [accountId]: cuenta de la que sale con efectivo o débito (con tarjeta se ignora). */
+    fun registerExpense(
+        amount: Long,
+        categoryId: String,
+        method: PaymentMethod,
+        note: String?,
+        status: ExpenseStatus,
+        accountId: String?,
+    )
     fun updateExpense(expense: Expense)
     fun deleteExpense(id: String)
     /** Decide un gasto en pausa: [buy] = true lo confirma con fecha de hoy, false lo descarta. */
     fun resolvePaused(expense: Expense, buy: Boolean)
-    fun addExtraIncome(amount: Long, note: String?)
+    fun addExtraIncome(amount: Long, note: String?, toAccountId: String?)
     fun deleteExtraIncome(id: String)
     fun updateSettings(settings: UserSettings)
     /** Crea (id vacío) o actualiza una categoría. */
@@ -141,15 +183,19 @@ interface FrenoActions {
     /** Crea (id vacío) o actualiza una inversión. Eliminar = guardarla con archived = true. */
     fun saveInvestment(investment: Investment)
     /** Mueve saldo; un id null es "tu cuenta". */
-    fun transfer(fromId: String?, toId: String?, amount: Long, note: String?)
+    fun transfer(fromId: String?, toId: String?, amount: Long, note: String?, accountId: String?)
     /** Iguala el saldo de una cajita al que muestra el banco. */
     fun adjustInvestmentBalance(investmentId: String, bankBalance: Long)
     /** Crea (id vacío) o actualiza un cargo del historial de una tarjeta. */
     fun saveCardCharge(charge: CardCharge)
     fun deleteCardCharge(id: String)
     /** Pago a una tarjeta o crédito: baja el saldo y cuenta como gasto del mes. */
-    fun payDebt(debtId: String, amount: Long, date: String)
+    fun payDebt(debtId: String, amount: Long, date: String, fromAccountId: String?)
     fun deleteDebtPayment(id: String)
+    /** Llegó el salario (u otro ingreso fijo) con el valor real del mes. */
+    fun registerRecurringIncome(id: String, amount: Long)
+    fun addAccount(name: String, kind: AccountKind, openingBalance: Long, chargesGmf: Boolean)
+    fun transferBetweenAccounts(fromId: String, toId: String, amount: Long, note: String?)
 }
 
 /** Estado de la copia de seguridad que muestra la interfaz. */

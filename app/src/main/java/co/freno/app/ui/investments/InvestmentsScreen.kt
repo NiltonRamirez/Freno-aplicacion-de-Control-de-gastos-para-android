@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import co.freno.app.ui.AppUiState
+import co.freno.app.ui.components.AccountChips
 import co.freno.app.ui.components.MoneyField
 import co.freno.app.ui.components.SectionTitle
 import co.freno.app.ui.components.formatDay
@@ -63,7 +64,7 @@ import java.time.ZoneOffset
 fun InvestmentsScreen(
     state: AppUiState,
     onSave: (Investment) -> Unit,
-    onTransfer: (fromId: String?, toId: String?, amount: Long, note: String?) -> Unit,
+    onTransfer: (fromId: String?, toId: String?, amount: Long, note: String?, accountId: String?) -> Unit,
     onAdjust: (investmentId: String, bankBalance: Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -176,7 +177,7 @@ fun InvestmentsScreen(
             state,
             initialFrom = transferFrom,
             onDismiss = { showTransfer = false },
-            onConfirm = { from, to, amount, note -> showTransfer = false; onTransfer(from, to, amount, note) },
+            onConfirm = { from, to, amount, note, accountId -> showTransfer = false; onTransfer(from, to, amount, note, accountId) },
         )
     }
     yieldFor?.let { inv ->
@@ -409,7 +410,7 @@ private fun TransferDialog(
     state: AppUiState,
     initialFrom: String?,
     onDismiss: () -> Unit,
-    onConfirm: (String?, String?, Long, String?) -> Unit,
+    onConfirm: (String?, String?, Long, String?, String?) -> Unit,
 ) {
     // "" = tu cuenta, para distinguirlo de "sin elegir".
     val options = listOf("" to "Tu cuenta") + state.activeInvestments.map { it.id to it.name }
@@ -417,6 +418,7 @@ private fun TransferDialog(
     var to by remember { mutableStateOf(if (initialFrom == null) state.activeInvestments.firstOrNull()?.id ?: "" else "") }
     var amount by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
+    var accountId by remember { mutableStateOf(state.ledger.moneyAccounts.firstOrNull()?.id) }
 
     fun inv(id: String) = state.activeInvestments.firstOrNull { it.id == id }
     val value = amount.toLongOrNull() ?: 0
@@ -439,6 +441,10 @@ private fun TransferDialog(
                         FilterChip(selected = to == id, onClick = { to = id }, label = { Text(label) })
                     }
                 }
+                if (state.ledger.ready && (from.isEmpty() || to.isEmpty())) {
+                    Text(if (from.isEmpty()) "¿De cuál de tus cuentas sale?" else "¿A cuál de tus cuentas llega?", style = MaterialTheme.typography.labelLarge)
+                    AccountChips(state.ledger, accountId) { accountId = it }
+                }
                 MoneyField("Monto", amount, { amount = it })
                 inv(from)?.let { f ->
                     TextButton(onClick = { amount = f.balance.toString() }) { Text("Usar todo (${Money.format(f.balance)})") }
@@ -456,7 +462,7 @@ private fun TransferDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = { onConfirm(from.ifEmpty { null }, to.ifEmpty { null }, value, note.trim().ifEmpty { null }) },
+                onClick = { onConfirm(from.ifEmpty { null }, to.ifEmpty { null }, value, note.trim().ifEmpty { null }, accountId) },
                 enabled = error == null,
             ) { Text("Mover") }
         },

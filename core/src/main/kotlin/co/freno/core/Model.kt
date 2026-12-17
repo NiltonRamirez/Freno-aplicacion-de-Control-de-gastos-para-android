@@ -109,6 +109,8 @@ data class Expense(
     val status: ExpenseStatus,
     val pausedUntil: String? = null,
     val createdAt: String,
+    /** v2: cuenta de la que salió (efectivo o débito). Con tarjeta sale de la tarjeta. Null = la de siempre. */
+    val accountId: String? = null,
 )
 
 /** Ingreso adicional (prima, trabajo extra, venta…) que suma al libre del mes en que llega. */
@@ -119,6 +121,8 @@ data class ExtraIncome(
     /** Fecha en que llegó (ISO yyyy-MM-dd, hora de Bogotá). */
     val date: String,
     val note: String? = null,
+    /** v2: cuenta a la que llegó. Null = BBVA Nómina. */
+    val toAccountId: String? = null,
 )
 
 @Serializable
@@ -128,6 +132,8 @@ data class DebtPayment(
     val amount: Long,
     val date: String,
     val extra: Boolean,
+    /** v2: cuenta de la que salió el pago. Null = BBVA Nómina. */
+    val fromAccountId: String? = null,
 )
 
 @Serializable
