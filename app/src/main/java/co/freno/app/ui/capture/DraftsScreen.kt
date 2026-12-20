@@ -198,6 +198,7 @@ private fun DraftEditDialog(
 ) {
     var amount by remember { mutableStateOf(draft.amount.toString()) }
     var merchant by remember { mutableStateOf(draft.merchant.orEmpty()) }
+    var note by remember { mutableStateOf(draft.userNote.orEmpty()) }
     var categoryId by remember { mutableStateOf(draft.categoryId?.takeIf { id -> state.activeCategories.any { it.id == id } }) }
     var methodKey by remember {
         mutableStateOf(
@@ -213,6 +214,8 @@ private fun DraftEditDialog(
 
     val value = amount.toLongOrNull() ?: 0
     val income = draft.kind == CaptureKind.INGRESO
+    // El salario se registra con su propio nombre y no lleva nota; el resto sí.
+    val salary = income && CaptureRules.parseRecurringMarker(draft.categoryId) != null
     val method: PaymentMethod = when (methodKey) {
         "efectivo" -> PaymentMethod.Efectivo
         "debito" -> PaymentMethod.Debito
@@ -241,6 +244,16 @@ private fun DraftEditDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (!salary) {
+                    OutlinedTextField(
+                        value = note,
+                        onValueChange = { note = it.take(80) },
+                        label = { Text("Nota (opcional)") },
+                        placeholder = { Text(if (income) "Ej.: pago del arriendo de la finca" else "Ej.: almuerzo con el equipo") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
                 if (income) {
                     Text(
                         "${incomeLabel(draft)}: entra a ${sourceName(draft.sourceId)} y suma a lo libre del mes.",
@@ -285,13 +298,14 @@ private fun DraftEditDialog(
                 onClick = {
                     onApprove(
                         if (income) {
-                            draft.copy(amount = value, merchant = merchant.trim().ifEmpty { null })
+                            draft.copy(amount = value, merchant = merchant.trim().ifEmpty { null }, userNote = note.trim().ifEmpty { null })
                         } else {
                             draft.copy(
                                 amount = value,
                                 merchant = merchant.trim().ifEmpty { null },
                                 categoryId = categoryId,
                                 method = method,
+                                userNote = note.trim().ifEmpty { null },
                             )
                         },
                     )

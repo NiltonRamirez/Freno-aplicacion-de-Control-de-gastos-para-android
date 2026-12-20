@@ -302,9 +302,15 @@ data class ExpenseDraft(
     val rawText: String,
     val status: DraftStatus = DraftStatus.PENDIENTE,
     val expenseId: String? = null,
+    /**
+     * Nota que escribes al revisar el borrador ("almuerzo con el equipo"). No se guarda en el
+     * borrador: pasa directo a la nota del gasto o ingreso al aprobarlo.
+     */
+    val userNote: String? = null,
 ) {
-    /** Nota del gasto al aprobarlo: comercio y fuente. */
-    fun note(sourceName: String): String = listOfNotNull(merchant, sourceName).joinToString(" · ")
+    /** Nota del gasto al aprobarlo: tu nota (si escribiste una), comercio y fuente. */
+    fun note(sourceName: String): String =
+        listOfNotNull(userNote?.trim()?.ifEmpty { null }, merchant, sourceName).joinToString(" · ")
 }
 
 /** Reglas para pasar de un aviso leído a un borrador. */

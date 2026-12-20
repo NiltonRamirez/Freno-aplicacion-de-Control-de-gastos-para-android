@@ -184,6 +184,13 @@ class CaptureTest {
         method = PaymentMethod.Debito, categoryId = null, date = "2026-12-13", postedAtMillis = at, rawText = "",
     )
 
+    @Test fun laNotaQueEscribesVaPrimeroEnElGasto() {
+        val d = draft(45_900, 0, merchant = "EXITO CALLE 80")
+        assertEquals("EXITO CALLE 80 · BBVA", d.note("BBVA"))
+        assertEquals("Mercado de la semana · EXITO CALLE 80 · BBVA", d.copy(userNote = "  Mercado de la semana ").note("BBVA"))
+        assertEquals("EXITO CALLE 80 · BBVA", d.copy(userNote = "   ").note("BBVA"))
+    }
+
     @Test fun elMismoGastoPorAppYSmsCuentaUnaVez() {
         val recent = listOf(draft(45_900, 1_000_000, card = "1234", merchant = "EXITO CALLE 80"))
         assertTrue(CaptureRules.isDuplicate(ParsedCapture(45_900, "Éxito Calle 80 #12", "1234", CaptureKind.COMPRA), 1_000_000 + 60_000, recent))
