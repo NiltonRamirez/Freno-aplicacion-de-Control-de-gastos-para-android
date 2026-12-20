@@ -46,7 +46,15 @@ import co.freno.app.ui.AppUiState
 import co.freno.app.ui.components.SectionTitle
 import co.freno.app.ui.components.accountIcon
 import co.freno.app.ui.theme.DeficitRed
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
+import co.freno.app.ui.components.MoneyField
 import co.freno.core.AccountBar
+import co.freno.core.AccountType
 import co.freno.core.CategorySlice
 import co.freno.core.Dashboard
 import co.freno.core.Money
@@ -92,8 +100,9 @@ private fun compact(amount: Long): String {
 
 /** Pestaña Cuentas: patrimonio, saldo por cuenta, evolución mes a mes y gastos por categoría. */
 @Composable
-fun DashboardScreen(state: AppUiState, modifier: Modifier = Modifier) {
+fun DashboardScreen(state: AppUiState, onReconcile: (accountId: String, realBalance: Long) -> Unit, modifier: Modifier = Modifier) {
     val d = state.ledger.dashboard
+    var reconciling by remember { mutableStateOf(false) }
     Column(
         modifier
             .fillMaxSize()
@@ -108,6 +117,9 @@ fun DashboardScreen(state: AppUiState, modifier: Modifier = Modifier) {
         }
         val p = palette()
         NetWorthHero(d)
+        OutlinedButton(onClick = { reconciling = true }, modifier = Modifier.fillMaxWidth()) {
+            Text("Cuadrar con mi banco o extracto")
+        }
         BarsCard("Lo que tienes", d.assets, d.assetBars, p.assets, emptyText = "Todas tus cuentas están en 0.")
         BarsCard("Lo que debes", d.liabilities, d.debtBars, p.debts, emptyText = "No tienes deudas. ¡Bien!")
         if (d.months.isNotEmpty()) {
@@ -117,6 +129,71 @@ fun DashboardScreen(state: AppUiState, modifier: Modifier = Modifier) {
         SpendingDonut(state, d.spending, p)
         Spacer(Modifier.height(24.dp))
     }
+    if (reconciling) {
+        ReconcileDialog(state, onDismiss = { reconciling = false }) { id, balance ->
+            reconciling = false
+            onReconcile(id, balance)
+        }
+    }
+}
+
+/**
+ * Cuadrar: eliges la cuenta, escribes lo que dice el banco (o lo que debes según el extracto) y
+ * la diferencia queda como ajuste.
+ */
+@Composable
+@OptIn(ExperimentalLayoutApi::class)
+private fun ReconcileDialog(state: AppUiState, onDismiss: () -> Unit, onSave: (String, Long) -> Unit) {
+    val ledger = state.ledger
+    val accounts = ledger.reconcilable
+    var accountId by remember { mutableStateOf(accounts.firstOrNull()?.id) }
+    var real by remember { mutableStateOf("") }
+    val account = accounts.firstOrNull { it.id == accountId }
+    val current = accountId?.let { ledger.balance(it) } ?: 0L
+    val isDebt = account?.type == AccountType.PASIVO
+    val value = real.toLongOrNull()
+    val diff = value?.let { it - current }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Cuadrar saldo") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    accounts.forEach { a ->
+                        FilterChip(
+                            selected = a.id == accountId,
+                            onClick = { accountId = a.id; real = "" },
+                            label = { Text("${accountIcon(a.kind)} ${a.name}") },
+                        )
+                    }
+                }
+                Text(
+                    (if (isDebt) "Freno dice que debes " else "Freno dice que tienes ") + Money.format(current),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                MoneyField(if (isDebt) "Lo que debes según el extracto" else "Lo que dice tu banco", real, { real = it })
+                if (diff != null && diff != 0L) {
+                    val more = if (isDebt) diff < 0 else diff > 0
+                    Text(
+                        "Diferencia: ${Money.format(kotlin.math.abs(diff))} " +
+                            if (more) "a tu favor." else "en contra. Puede ser un gasto que no anotaste.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (more) MaterialTheme.colorScheme.onSurface else DeficitRed,
+                    )
+                    Text("Queda como \"Ajuste de saldo\"; no cuenta como gasto del presupuesto.", style = MaterialTheme.typography.bodySmall)
+                } else if (diff == 0L) {
+                    Text("Ya cuadra. 👌", style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onSave(accountId!!, value!!) },
+                enabled = accountId != null && value != null && diff != 0L,
+            ) { Text("Cuadrar") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+    )
 }
 
 @Composable

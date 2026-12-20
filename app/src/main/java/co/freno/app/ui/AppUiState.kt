@@ -62,6 +62,12 @@ data class LedgerUi(
 
     fun name(id: String?): String = accounts.firstOrNull { it.id == id }?.name ?: "BBVA Nómina"
 
+    /** Cuentas que se pueden cuadrar con el banco: tuyas, inversiones y deudas vigentes. */
+    val reconcilable: List<Account>
+        get() = moneyAccounts + accounts.filter {
+            !it.archived && (it.kind == AccountKind.INVERSION || it.type == AccountType.PASIVO)
+        }.sortedBy { it.type }
+
     /** Lo que tienes menos lo que debes. */
     val netWorth: Long get() = Ledger.netWorth(accounts, balances)
 }
@@ -210,6 +216,8 @@ interface FrenoActions {
     fun registerRecurringIncome(id: String, amount: Long)
     fun addAccount(name: String, kind: AccountKind, openingBalance: Long, chargesGmf: Boolean)
     fun transferBetweenAccounts(fromId: String, toId: String, amount: Long, note: String?)
+    /** Cuadra una cuenta con el saldo real del banco o del extracto. */
+    fun reconcileAccount(accountId: String, realBalance: Long)
 }
 
 /** Estado de la copia de seguridad que muestra la interfaz. */

@@ -721,6 +721,35 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
         }
     }
 
+    /**
+     * Cuadra una cuenta con el saldo real que dice el banco o el extracto (en una deuda, lo que se debe).
+     * La diferencia queda como "Ajuste de saldo", así el historial no se toca y el libro sigue cuadrando.
+     * En una tarjeta, crédito o cajita también se actualiza el saldo que usan sus pantallas.
+     */
+    suspend fun reconcileAccount(accountId: String, realBalance: Long) {
+        db.withTransaction {
+            val acc = accountMap()[accountId] ?: return@withTransaction
+            val linked = acc.linkedId
+            when {
+                linked != null && acc.type == AccountType.PASIVO ->
+                    db.debtDao().get(linked)?.let { db.debtDao().upsert(it.copy(balance = realBalance)) }
+                linked != null && acc.kind == AccountKind.INVERSION -> {
+                    // El ajuste de la cajita ya escribe su asiento; lo que falte se corrige abajo.
+                    db.investmentDao().get(linked)?.let {
+                        val today = todayInBogota()
+                        val inv = accrueOne(it.toDomain(), today)
+                        db.investmentDao().upsert(InvestmentEntity.from(inv.copy(balance = realBalance, lastAccrualDate = today.toString())))
+                    }
+                }
+            }
+            val accounts = accountMap()
+            val current = Ledger.balances(accounts.values, readEntries())[accountId] ?: 0L
+            val id = newId()
+            Ledger.adjustment(id, todayInBogota().toString(), acc, current, realBalance)
+                ?.let { replaceEntry(id, it.copy(sourceId = id)) }
+        }
+    }
+
     companion object {
         private const val KEY_LAST_BACKUP = "ultima_copia"
     }
