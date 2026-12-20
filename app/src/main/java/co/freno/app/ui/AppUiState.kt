@@ -5,6 +5,7 @@ import co.freno.core.Account
 import co.freno.core.AccountKind
 import co.freno.core.AccountType
 import co.freno.core.CardCalculator
+import co.freno.core.Dashboard
 import co.freno.core.JournalEntry
 import co.freno.core.Ledger
 import co.freno.core.RecurringIncome
@@ -47,6 +48,8 @@ data class LedgerUi(
     val pendingIncomes: List<RecurringIncome> = emptyList(),
     /** Últimos movimientos, del más reciente al más viejo. */
     val recentEntries: List<JournalEntry> = emptyList(),
+    /** Datos de la pestaña Cuentas (gráficos). Null hasta que existan las cuentas. */
+    val dashboard: Dashboard? = null,
 ) {
     /** Bancos, billeteras y efectivo: de donde se paga y a donde llega la plata. */
     val moneyAccounts: List<Account>

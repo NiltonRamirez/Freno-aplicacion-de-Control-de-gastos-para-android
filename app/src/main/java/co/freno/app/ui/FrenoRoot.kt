@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.AccountBox
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ShoppingCart
@@ -36,6 +37,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import co.freno.app.ui.capture.DraftsScreen
 import co.freno.app.ui.cards.CardsScreen
+import co.freno.app.ui.dashboard.DashboardScreen
 import co.freno.app.ui.home.HomeScreen
 import co.freno.app.ui.investments.InvestmentsScreen
 import co.freno.app.ui.reports.ReportsScreen
@@ -52,6 +54,7 @@ import java.time.ZonedDateTime
 
 private enum class Tab(val label: String, val icon: ImageVector) {
     INICIO("Inicio", Icons.Filled.Home),
+    CUENTAS("Cuentas", Icons.Filled.AccountBox),
     MOVIMIENTOS("Movimientos", Icons.AutoMirrored.Filled.List),
     TARJETAS("Tarjetas", Icons.Filled.ShoppingCart),
     INVERSIONES("Inversiones", Icons.Filled.Star),
@@ -218,6 +221,7 @@ fun FrenoRoot(
                 },
                 modifier = modifier,
             )
+            Tab.CUENTAS -> DashboardScreen(state, modifier)
             Tab.INVERSIONES -> InvestmentsScreen(
                 state = state,
                 onSave = { actions.saveInvestment(it); say(if (it.archived) "${it.name} eliminada" else "${it.name} guardada") },

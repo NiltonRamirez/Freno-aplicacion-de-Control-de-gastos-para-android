@@ -22,6 +22,7 @@ import co.freno.core.JournalEntry
 import co.freno.core.Ledger
 import co.freno.core.LedgerMigration
 import co.freno.core.LedgerSync
+import co.freno.core.Dashboards
 import co.freno.core.AccountKind
 import co.freno.core.AccountType
 import co.freno.app.ui.LedgerUi
@@ -266,6 +267,7 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
                 pendingIncomes = if (accounts.isEmpty()) emptyList() else incomeRows.map { it.toDomain() }
                     .filter { LedgerSync.isRecurringPending(it, today, start, registered) },
                 recentEntries = entries.take(30),
+                dashboard = if (accounts.isEmpty()) null else Dashboards.build(accounts, entries, today),
             )
         }
         val withReports = combine(
