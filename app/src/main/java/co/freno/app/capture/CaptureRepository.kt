@@ -18,6 +18,7 @@ import co.freno.core.ExpenseDraft
 import co.freno.core.ExpenseStatus
 import co.freno.core.IncomingNotification
 import co.freno.core.PaymentMethod
+import co.freno.core.SatelliteImport
 import co.freno.core.Seed
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -105,6 +106,10 @@ class CaptureRepository(
         val parsed = source.parse(n.text) ?: return null
         // La plata que llega solo importa de tus bancos y billeteras (no de "Otras apps").
         if (parsed.kind == CaptureKind.INGRESO && source.id in setOf(CaptureSources.OTRAS_APPS, CaptureSources.SMS_OTROS)) return null
+        // Compra con la tarjeta de una persona a cargo (por ejemplo, la amparada de la mamá): llega por su
+        // Freno Satélite, así que aquí no se pide aprobarla.
+        val persons = db.personDao().getPersons().map { it.toDomain() }
+        if (parsed.kind == CaptureKind.COMPRA && SatelliteImport.belongsToPerson(parsed.cardLast4, persons) != null) return null
 
         val recent = dao.getSince(n.postedAtMillis - CaptureRules.DUPLICATE_WINDOW_MILLIS).map { it.toDomain() }
         if (CaptureRules.isDuplicate(parsed, n.postedAtMillis, recent)) return null

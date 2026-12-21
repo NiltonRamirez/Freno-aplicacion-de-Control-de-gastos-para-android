@@ -46,12 +46,15 @@ data class Backup(
     val accounts: List<Account> = emptyList(),
     val journalEntries: List<JournalEntry> = emptyList(),
     val recurringIncomes: List<RecurringIncome> = emptyList(),
+    /** Desde el formato 6: personas a cargo y celulares con Freno Satélite emparejados (con su clave). */
+    val persons: List<Person> = emptyList(),
+    val satellites: List<Satellite> = emptyList(),
 ) {
     companion object {
         const val APP_ID = "freno"
         /** 1: v1.3 · 2: v1.4 (inversiones) · 3: v1.5 (reportes mensuales) · 4: v1.7 (historial de tarjetas) ·
-         *  5: v2 (cuentas y movimientos de partida doble). */
-        const val CURRENT_FORMAT = 5
+         *  5: v2 (cuentas y movimientos de partida doble) · 6: personas a cargo y Freno Satélite. */
+        const val CURRENT_FORMAT = 6
     }
 }
 
@@ -110,6 +113,13 @@ object BackupCodec {
         unique(b.accounts, "cuentas") { it.id }
         unique(b.journalEntries, "movimientos de cuentas") { it.id }
         unique(b.recurringIncomes, "ingresos fijos") { it.id }
+        unique(b.persons, "personas a cargo") { it.id }
+        unique(b.satellites, "satélites") { it.id }
+        val categoryIds = b.categories.map { it.id }.toSet()
+        if (b.persons.any { it.categoryId !in categoryIds }) fail("La copia tiene personas a cargo sin su categoría.")
+        val personIds = b.persons.map { it.id }.toSet()
+        if (b.satellites.any { it.personId !in personIds }) fail("La copia tiene satélites de una persona que no existe.")
+        if (b.expenses.any { it.personId != null && it.personId !in personIds }) fail("La copia tiene gastos de una persona que no existe.")
         val accounts = b.accounts.associateBy { it.id }
         b.journalEntries.forEach { e ->
             if (e.postings.size < 2 || e.postings.sumOf { it.amount } != 0L) {

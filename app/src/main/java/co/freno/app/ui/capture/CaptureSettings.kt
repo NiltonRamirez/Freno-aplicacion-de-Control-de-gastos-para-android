@@ -52,10 +52,10 @@ import co.freno.core.CaptureSourceConfig
 import co.freno.core.CaptureSources
 import co.freno.core.PaymentMethod
 
-private fun hasListenerAccess(context: Context): Boolean =
+internal fun hasListenerAccess(context: Context): Boolean =
     NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
 
-private fun canPostNotifications(context: Context): Boolean =
+internal fun canPostNotifications(context: Context): Boolean =
     Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 

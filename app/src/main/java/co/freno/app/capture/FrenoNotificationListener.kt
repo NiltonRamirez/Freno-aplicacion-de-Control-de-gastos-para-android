@@ -5,6 +5,7 @@ import android.os.Build
 import android.os.Parcelable
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import co.freno.app.BuildConfig
 import co.freno.app.FrenoApp
 import co.freno.core.CaptureSources
 import co.freno.core.IncomingNotification
@@ -13,7 +14,8 @@ import kotlinx.coroutines.launch
 /**
  * Lee los avisos de los bancos y billeteras que Nilton activó en Ajustes y arma borradores de
  * gasto. Android solo lo enciende si Nilton le da a Freno "Acceso a notificaciones". Los textos se
- * procesan en el teléfono y no salen de él (la app no tiene permiso de Internet).
+ * procesan en el teléfono. En Freno Satélite, las compras se registran solas y solo salen por el
+ * wifi de la casa hacia el Freno de Nilton, cifradas.
  */
 class FrenoNotificationListener : NotificationListenerService() {
 
@@ -38,7 +40,12 @@ class FrenoNotificationListener : NotificationListenerService() {
         ) return
 
         val app = application as FrenoApp
-        app.scope.launch { runCatching { app.capture.onNotification(incoming) } }
+        if (BuildConfig.SATELLITE) {
+            // Freno Satélite: la compra se registra sola, sin aprobación.
+            app.scope.launch { runCatching { app.satelliteCapture.onNotification(incoming) } }
+        } else {
+            app.scope.launch { runCatching { app.capture.onNotification(incoming) } }
+        }
     }
 
     /** Texto completo del aviso: el expandido si existe; en SMS, el último mensaje de la conversación. */

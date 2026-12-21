@@ -166,6 +166,9 @@ interface ExpenseDao {
 
     @Query("DELETE FROM expenses")
     suspend fun deleteAll()
+
+    @Query("SELECT remoteId FROM expenses WHERE remoteId IS NOT NULL")
+    suspend fun getRemoteIds(): List<String>
 }
 
 @Dao
@@ -305,4 +308,46 @@ interface LedgerDao {
 
     @Query("DELETE FROM accounts")
     suspend fun deleteAllAccounts()
+}
+
+@Dao
+interface PersonDao {
+    @Query("SELECT * FROM persons ORDER BY name")
+    fun observePersons(): Flow<List<PersonEntity>>
+
+    @Query("SELECT * FROM persons")
+    suspend fun getPersons(): List<PersonEntity>
+
+    @Upsert
+    suspend fun upsertPerson(item: PersonEntity)
+
+    @Upsert
+    suspend fun upsertPersons(items: List<PersonEntity>)
+
+    @Query("DELETE FROM persons")
+    suspend fun deleteAllPersons()
+
+    @Query("SELECT * FROM satellites ORDER BY pairedAt")
+    fun observeSatellites(): Flow<List<SatelliteEntity>>
+
+    @Query("SELECT * FROM satellites")
+    suspend fun getSatellites(): List<SatelliteEntity>
+
+    @Query("SELECT * FROM satellites WHERE id = :id")
+    suspend fun getSatellite(id: String): SatelliteEntity?
+
+    @Upsert
+    suspend fun upsertSatellite(item: SatelliteEntity)
+
+    @Upsert
+    suspend fun upsertSatellites(items: List<SatelliteEntity>)
+
+    @Query("DELETE FROM satellites WHERE id = :id")
+    suspend fun deleteSatellite(id: String)
+
+    @Query("DELETE FROM satellites")
+    suspend fun deleteAllSatellites()
+
+    @Query("UPDATE satellites SET lastSyncAt = :at, lastHost = :host, lastPort = :port WHERE id = :id")
+    suspend fun markSynced(id: String, at: String, host: String?, port: Int?)
 }

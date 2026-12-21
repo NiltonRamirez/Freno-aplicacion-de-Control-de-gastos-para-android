@@ -1,7 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Sin permiso de INTERNET: los datos se quedan solo en el teléfono (PLAN.md, sección 2). -->
+    <!--
+      INTERNET y estado de la red: solo para Freno Satélite por el wifi de la casa. Android pide este
+      permiso aunque no se salga a Internet. El código solo habla con direcciones de la red local
+      (192.168.x.x, 10.x.x.x…) y lo verifica antes de conectarse (satellite/SatelliteClient.kt y
+      SatelliteServerService.kt). Ningún dato sale de la casa.
+    -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Para mostrar "¿Registro este gasto?" con Aprobar / Rechazar / Editar (Android 13 o más nuevo). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <application

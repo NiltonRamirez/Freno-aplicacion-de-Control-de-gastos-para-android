@@ -100,7 +100,7 @@ class BackupTest {
 
     @Test fun formato5GuardaCuentasYMovimientos() {
         val b = withLedger()
-        assertEquals(5, b.formatVersion)
+        assertEquals(Backup.CURRENT_FORMAT, b.formatVersion)
         assertEquals(b, BackupCodec.decode(BackupCodec.encode(b)))
         assertTrue(BackupCodec.summary(b).endsWith("4 cuentas"))
         // Una copia del formato 4 no trae cuentas: la app las crea al importarla.

@@ -42,6 +42,7 @@ import co.freno.app.ui.home.HomeScreen
 import co.freno.app.ui.investments.InvestmentsScreen
 import co.freno.app.ui.reports.ReportsScreen
 import co.freno.app.ui.movements.MovementsScreen
+import co.freno.app.ui.persons.PersonsScreen
 import co.freno.app.ui.settings.SettingsScreen
 import co.freno.app.ui.spend.SpendSheet
 import co.freno.app.ui.theme.DeficitRed
@@ -85,6 +86,9 @@ fun FrenoRoot(
     // Reportes se abren encima de las pestañas; el valor es el mes a mostrar ("" = lista).
     var reportsMonth by rememberSaveable { mutableStateOf<String?>(null) }
     PlatformBackHandler(enabled = reportsMonth != null) { reportsMonth = null }
+    // Personas a cargo y Freno Satélite, encima de las pestañas.
+    var personsOpen by rememberSaveable { mutableStateOf(false) }
+    PlatformBackHandler(enabled = personsOpen) { personsOpen = false }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     fun say(text: String) {
@@ -115,7 +119,7 @@ fun FrenoRoot(
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
-            if (state != null && reportsMonth == null && draftsOpen == null && (tab == Tab.INICIO || tab == Tab.MOVIMIENTOS)) {
+            if (state != null && reportsMonth == null && draftsOpen == null && !personsOpen && (tab == Tab.INICIO || tab == Tab.MOVIMIENTOS)) {
                 ExtendedFloatingActionButton(onClick = { showSpend = true }, modifier = Modifier.height(64.dp)) {
                     Text("Quiero gastar", style = MaterialTheme.typography.titleMedium)
                 }
@@ -126,7 +130,7 @@ fun FrenoRoot(
                 Tab.entries.forEach { t ->
                     NavigationBarItem(
                         selected = tab == t,
-                        onClick = { tab = t; reportsMonth = null; draftsOpen = null },
+                        onClick = { tab = t; reportsMonth = null; draftsOpen = null; personsOpen = false },
                         icon = { Icon(t.icon, contentDescription = null) },
                         label = { Text(t.label) },
                     )
@@ -155,6 +159,10 @@ fun FrenoRoot(
                 onClose = { draftsOpen = null },
                 modifier = modifier,
             )
+            return@Scaffold
+        }
+        if (personsOpen) {
+            PersonsScreen(state = state, onClose = { personsOpen = false }, onSay = ::say, modifier = modifier)
             return@Scaffold
         }
         reportsMonth?.let { month ->
@@ -251,6 +259,7 @@ fun FrenoRoot(
                     actions.linkCard(last4, debtId)
                     say(if (debtId == null) "Asociación quitada" else "Tarjeta *$last4 asociada")
                 },
+                onOpenPersons = { personsOpen = true },
                 modifier = modifier,
             )
         }

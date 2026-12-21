@@ -102,6 +102,8 @@ data class AppUiState(
     val budget: MonthBudget,
     /** Gastos leídos de los avisos del banco y su configuración. */
     val capture: CaptureUiState = CaptureUiState(),
+    /** Personas a cargo (sus gastos llegan de Freno Satélite). */
+    val persons: List<co.freno.core.Person> = emptyList(),
 ) {
     fun chargesOf(debtId: String): List<CardCharge> = cardCharges.filter { it.debtId == debtId }
     fun paymentsOf(debtId: String): List<DebtPayment> = debtPayments.filter { it.debtId == debtId }

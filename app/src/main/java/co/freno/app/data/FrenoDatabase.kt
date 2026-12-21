@@ -33,8 +33,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CaptureSourceEntity::class,
         CardLinkEntity::class,
         MerchantCategoryEntity::class,
+        PersonEntity::class,
+        SatelliteEntity::class,
     ],
-    version = 11,
+    version = 12,
     exportSchema = true,
 )
 abstract class FrenoDatabase : RoomDatabase() {
@@ -49,6 +51,7 @@ abstract class FrenoDatabase : RoomDatabase() {
     abstract fun cardChargeDao(): CardChargeDao
     abstract fun ledgerDao(): LedgerDao
     abstract fun captureDao(): CaptureDao
+    abstract fun personDao(): PersonDao
 
     companion object {
         /** v2: tabla de ingresos extra. */
@@ -202,9 +205,27 @@ abstract class FrenoDatabase : RoomDatabase() {
             }
         }
 
+        /** v12: personas a cargo y Freno Satélite. Agrega tablas nuevas y columnas a los gastos. */
+        val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `expenses` ADD COLUMN `personId` TEXT")
+                db.execSQL("ALTER TABLE `expenses` ADD COLUMN `comment` TEXT")
+                db.execSQL("ALTER TABLE `expenses` ADD COLUMN `remoteId` TEXT")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_expenses_remoteId` ON `expenses` (`remoteId`)")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `persons` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `categoryId` TEXT NOT NULL, " +
+                        "`debtId` TEXT, `cardLast4` TEXT, `archived` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `satellites` (`id` TEXT NOT NULL, `personId` TEXT NOT NULL, `key` TEXT NOT NULL, " +
+                        "`pairedAt` TEXT NOT NULL, `lastSyncAt` TEXT, `lastHost` TEXT, `lastPort` INTEGER, PRIMARY KEY(`id`))",
+                )
+            }
+        }
+
         fun build(context: Context): FrenoDatabase =
             Room.databaseBuilder(context, FrenoDatabase::class.java, "freno.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
                 .build()
     }
 }

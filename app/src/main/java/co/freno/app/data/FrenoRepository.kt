@@ -352,12 +352,17 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
             createdAt = now.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME),
             accountId = if (method is PaymentMethod.Tarjeta) null else accountId,
         )
+        insertExpense(expense)
+        return expense.id
+    }
+
+    /** Guarda un gasto ya armado (por ejemplo, uno que llegó de Freno Satélite) con su cargo y su asiento. */
+    suspend fun insertExpense(expense: Expense) {
         db.withTransaction {
             db.expenseDao().insert(ExpenseEntity.from(expense))
             syncCardCharge(expense)
             syncExpenseEntry(expense, wasConfirmedWithoutEntry = false)
         }
-        return expense.id
     }
 
     suspend fun updateExpense(expense: Expense) = db.withTransaction {
@@ -561,6 +566,8 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
             accounts = db.ledgerDao().getAccounts().map { it.toDomain() },
             journalEntries = readEntries(),
             recurringIncomes = db.ledgerDao().getRecurringIncomes().map { it.toDomain() },
+            persons = db.personDao().getPersons().map { it.toDomain() },
+            satellites = db.personDao().getSatellites().map { it.toDomain() },
         )
     }
 
@@ -589,6 +596,13 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
             db.goalDao().deleteAll()
             db.categoryDao().deleteAll()
             db.settingsDao().deleteAll()
+            // Las personas y satélites se reemplazan solo si la copia los trae (formato 6 o más nuevo);
+            // así importar una copia vieja no borra el emparejamiento con el celular de la mamá.
+            val keepSatellites = b.formatVersion < 6
+            if (!keepSatellites) {
+                db.personDao().deleteAllPersons()
+                db.personDao().deleteAllSatellites()
+            }
 
             db.settingsDao().upsert(SettingsEntity.from(b.settings))
             db.categoryDao().upsertAll(b.categories.map(CategoryEntity::from))
@@ -603,6 +617,10 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
             db.reportDao().upsertAll(b.monthlyReports.map(MonthlyReportEntity::from))
             db.cardChargeDao().insertAll(b.cardCharges.map(CardChargeEntity::from))
             insertLedger(b.accounts, b.journalEntries, b.recurringIncomes)
+            if (!keepSatellites) {
+                db.personDao().upsertPersons(b.persons.map(PersonEntity::from))
+                db.personDao().upsertSatellites(b.satellites.map(SatelliteEntity::from))
+            }
         }
         // Una copia del formato 4 o anterior no trae cuentas: se crean con los datos recién importados.
         ensureLedger()
