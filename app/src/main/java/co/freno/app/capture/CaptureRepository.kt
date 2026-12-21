@@ -214,7 +214,7 @@ class CaptureRepository(
             } else {
                 repo.addExtraIncome(
                     d.amount,
-                    note = listOfNotNull(d.merchant, "Llegó a $sourceName").joinToString(" · "),
+                    note = listOfNotNull(d.userNote?.trim()?.ifEmpty { null }, d.merchant, "Llegó a $sourceName").joinToString(" · "),
                     toAccountId = accountId,
                     date = runCatching { LocalDate.parse(d.date) }.getOrNull(),
                 )
