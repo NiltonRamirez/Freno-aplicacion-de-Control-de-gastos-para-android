@@ -1,8 +1,18 @@
 # Freno (Android)
 
 App nativa en Kotlin + Jetpack Compose que implementa `PLAN.md` en Android
-(Galaxy S25 Ultra, Android 15). Los datos viven solo en el teléfono (Room / SQLite),
-sin permiso de Internet.
+(Galaxy S25 Ultra, Android 15). Los datos viven solo en el teléfono (Room / SQLite).
+El permiso de Internet existe solo para Freno Satélite por el wifi de la casa: la app
+solo habla con direcciones de la red local y nada sale de la casa.
+
+## Dos apps desde el mismo código
+
+| Variante | App | Para qué |
+|---|---|---|
+| `principalDebug` | Freno (`co.freno.app`) | Tu Freno de siempre. Mismo id: se actualiza sin perder datos. |
+| `sateliteDebug` | Freno Satélite (`co.freno.app.satelite`, ícono azul) | El celular de tu mamá u otra persona a cargo. |
+
+En Android Studio, la variante se elige en *Build > Select Build Variant*.
 
 ## Módulos
 
@@ -37,7 +47,8 @@ Vitest → JUnit, `date-fns-tz` → `java.time` con `America/Bogota`.
 - **Tarjeta sin intereses**: en Quiero gastar, al elegir una tarjeta, el interruptor "Sin intereses" hace que el freno muestre solo el valor de las cuotas, sin intereses.
 - **Tarjetas**: cada tarjeta tiene su historial de cargos (valor, fecha, cuotas, con o sin interés) y su día de corte y de pago. Con interés, cada cuota se calcula con la tasa mensual de la tarjeta sobre lo que falta de esa compra (cuota fija); sin interés, el valor se reparte en partes iguales. Muestra el próximo cargo estimado (cuotas, intereses y cuota de manejo), los próximos 6 cortes y lo que falta de cada compra. Las compras con tarjeta en Quiero gastar entran solas al historial y suben el saldo. Registrar un pago baja el saldo y cuenta como gasto del mes.
 - **Gastos desde avisos del banco**: con "Acceso a notificaciones", Freno lee los avisos de BBVA, Nu y Nequi (y de otros bancos si los activas), arma un borrador con valor, comercio y tarjeta y muestra su propia notificación "¿Registro este gasto?" con Aprobar, Rechazar y Editar. Nada se registra sin aprobación. Los borradores también quedan en "Por revisar" desde el Inicio. Las tarjetas se reconocen por sus 4 últimos dígitos (Freno lo aprende al corregir), las categorías por el comercio, los avisos repetidos (app y SMS) cuentan una vez y un envío entre tus cuentas (por ejemplo, de BBVA a Nequi) se reconoce solo y no se pide como gasto. La plata que te llega ("Te enviaron $50.000") llega como "¿Registro este ingreso?": al aprobarla se anota como ingreso extra en esa cuenta, y si es el salario en BBVA cerca del día de pago, se confirma como el salario del mes con su valor real. Todo pasa en el teléfono. Lógica en `core/Capture.kt`.
-- Base de datos v11 con migraciones desde v1: al reinstalar no se pierden los datos.
+- **Personas a cargo y Freno Satélite** (v1.9): Ajustes → Personas a cargo. Agregas a tu mamá con su tope del mes (sus gastos van en la categoría "Gastos de mamá", dentro de tu presupuesto), su tarjeta (la amparada sube el saldo de esa tarjeta) y los 4 últimos dígitos (si a ti también te llega el aviso, no te pide aprobarlo). "Emparejar su celular" muestra un QR con una clave secreta. En su celular, Freno Satélite lee el QR, registra solas sus compras de Nu (sin aprobación), deja anotar gastos a mano (también de otras personas a cargo) y escucha en el wifi de la casa. Tu Freno trae los gastos nuevos al abrirlo y cada ~15 minutos con wifi, cifrados (AES-GCM con la clave del QR), sin repetir ninguno. Sin wifi, ella te manda un archivo cifrado por WhatsApp y lo abres en Personas a cargo → Abrir archivo. En Movimientos sus gastos llevan "👤 Mamá" y les puedes poner comentario. Lógica y protocolo en `core/Satellite.kt`, con pruebas.
+- Base de datos v12 con migraciones desde v1: al reinstalar no se pierden los datos.
 
 ## Pendiente (Fase 1)
 

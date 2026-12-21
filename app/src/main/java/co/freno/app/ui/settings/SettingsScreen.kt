@@ -64,6 +64,7 @@ fun SettingsScreen(
     onImport: () -> Unit,
     onSaveCaptureSource: (CaptureSourceConfig) -> Unit,
     onLinkCard: (last4: String, debtId: String?) -> Unit,
+    onOpenPersons: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var editingCategory by remember { mutableStateOf<Category?>(null) }
@@ -79,6 +80,23 @@ fun SettingsScreen(
 
         item { SectionTitle("Copia de seguridad") }
         item { BackupCard(state.lastBackupDate, onExport, onImport) }
+
+        item { SectionTitle("Personas a cargo") }
+        item {
+            androidx.compose.material3.Card(Modifier.fillMaxWidth()) {
+                androidx.compose.foundation.layout.Column(Modifier.padding(16.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                    val names = state.persons.filterNot { it.archived }.joinToString(", ") { it.name }
+                    Text(
+                        if (names.isEmpty()) "Instala Freno Satélite en el celular de tu mamá (o de otra persona a tu cargo) y sus gastos llegan solos a tu Freno."
+                        else "Gastos que llegan de Freno Satélite: $names.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    androidx.compose.material3.FilledTonalButton(onClick = onOpenPersons, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (names.isEmpty()) "Configurar Freno Satélite" else "Ver personas a cargo")
+                    }
+                }
+            }
+        }
 
         item { SectionTitle("Gastos desde avisos del banco") }
         item {

@@ -14,8 +14,24 @@ android {
         // Galaxy S25 Ultra trae Android 15 (API 35); minSdk 26 cubre java.time sin desugaring.
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "1.8.0"
+        versionCode = 10
+        versionName = "1.9.0"
+    }
+
+    // Dos apps desde el mismo código: "principal" (el Freno de Nilton, mismo id de siempre para que se
+    // actualice sin perder datos) y "satelite" (Freno Satélite, para el celular de una persona a cargo).
+    flavorDimensions += "modo"
+    productFlavors {
+        create("principal") {
+            dimension = "modo"
+            buildConfigField("boolean", "SATELLITE", "false")
+        }
+        create("satelite") {
+            dimension = "modo"
+            applicationIdSuffix = ".satelite"
+            versionNameSuffix = "-satelite"
+            buildConfigField("boolean", "SATELLITE", "true")
+        }
     }
 
     buildTypes {
@@ -29,7 +45,10 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
 }
 
 ksp {
@@ -55,6 +74,11 @@ dependencies {
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
+
+    // Freno Satélite: sincronización en segundo plano, QR de emparejamiento y lector de QR.
+    implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.zxing.core)
+    implementation(libs.play.services.code.scanner)
 
     testImplementation(libs.junit)
 }

@@ -97,7 +97,9 @@ class FrenoViewModel(
 
     fun noticeShown() = _backup.update { it.copy(notice = null) }
 
-    val state: StateFlow<AppUiState?> = combine(repo.observeState(), capture.observe()) { s, c -> s.copy(capture = c) }
+    val state: StateFlow<AppUiState?> = combine(repo.observeState(), capture.observe(), (app as FrenoApp).persons.observePersons()) { s, c, p ->
+        s.copy(capture = c, persons = p)
+    }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     init {

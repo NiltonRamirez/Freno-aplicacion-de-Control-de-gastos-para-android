@@ -111,6 +111,12 @@ data class Expense(
     val createdAt: String,
     /** v2: cuenta de la que salió (efectivo o débito). Con tarjeta sale de la tarjeta. Null = la de siempre. */
     val accountId: String? = null,
+    /** v6: persona a cargo a la que corresponde el gasto (null = de Nilton). */
+    val personId: String? = null,
+    /** v6: comentario de Nilton sobre el gasto (por ejemplo, en los gastos de su mamá). */
+    val comment: String? = null,
+    /** v6: "satelliteId:id" si llegó de Freno Satélite; evita registrarlo dos veces. */
+    val remoteId: String? = null,
 )
 
 /** Ingreso adicional (prima, trabajo extra, venta…) que suma al libre del mes en que llega. */

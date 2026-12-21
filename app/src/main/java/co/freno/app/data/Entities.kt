@@ -28,6 +28,8 @@ import co.freno.core.JournalEntry
 import co.freno.core.MonthlyReport
 import co.freno.core.ReportBuilder
 import co.freno.core.PaymentMethod
+import co.freno.core.Person
+import co.freno.core.Satellite
 import co.freno.core.Posting
 import co.freno.core.RecurringIncome
 
@@ -190,7 +192,7 @@ data class GoalContributionEntity(
     }
 }
 
-@Entity(tableName = "expenses", indices = [Index("date"), Index("status")])
+@Entity(tableName = "expenses", indices = [Index("date"), Index("status"), Index(value = ["remoteId"], unique = true)])
 data class ExpenseEntity(
     @PrimaryKey val id: String,
     val amount: Long,
@@ -207,6 +209,10 @@ data class ExpenseEntity(
     @ColumnInfo(defaultValue = "0") val methodInterestFree: Boolean = false,
     /** v10: cuenta de la que salió (efectivo o débito). */
     val accountId: String? = null,
+    /** v12: persona a cargo (null = de Nilton), comentario y id del gasto en Freno Satélite. */
+    val personId: String? = null,
+    val comment: String? = null,
+    val remoteId: String? = null,
 ) {
     fun toDomain() = Expense(
         id = id,
@@ -223,6 +229,9 @@ data class ExpenseEntity(
         pausedUntil = pausedUntil,
         createdAt = createdAt,
         accountId = accountId,
+        personId = personId,
+        comment = comment,
+        remoteId = remoteId,
     )
 
     companion object {
@@ -246,6 +255,9 @@ data class ExpenseEntity(
                 createdAt = e.createdAt,
                 methodInterestFree = (m as? PaymentMethod.Tarjeta)?.interestFree ?: false,
                 accountId = e.accountId,
+                personId = e.personId,
+                comment = e.comment,
+                remoteId = e.remoteId,
             )
         }
     }
@@ -395,5 +407,41 @@ data class RecurringIncomeEntity(
 
     companion object {
         fun from(r: RecurringIncome) = RecurringIncomeEntity(r.id, r.name, r.baseAmount, r.toAccountId, r.day, r.incomeAccountId)
+    }
+}
+
+// --- v12: personas a cargo y Freno Satélite (core/Satellite.kt) ---------------------------------
+
+@Entity(tableName = "persons")
+data class PersonEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val categoryId: String,
+    val debtId: String?,
+    val cardLast4: String?,
+    val archived: Boolean,
+) {
+    fun toDomain() = Person(id, name, categoryId, debtId, cardLast4, archived)
+
+    companion object {
+        fun from(p: Person) = PersonEntity(p.id, p.name, p.categoryId, p.debtId, p.cardLast4, p.archived)
+    }
+}
+
+/** Un celular con Freno Satélite emparejado. [lastHost] y [lastPort]: dónde se encontró la última vez. */
+@Entity(tableName = "satellites")
+data class SatelliteEntity(
+    @PrimaryKey val id: String,
+    val personId: String,
+    val key: String,
+    val pairedAt: String,
+    val lastSyncAt: String?,
+    val lastHost: String?,
+    val lastPort: Int?,
+) {
+    fun toDomain() = Satellite(id, personId, key, pairedAt, lastSyncAt)
+
+    companion object {
+        fun from(s: Satellite) = SatelliteEntity(s.id, s.personId, s.key, s.pairedAt, s.lastSyncAt, null, null)
     }
 }

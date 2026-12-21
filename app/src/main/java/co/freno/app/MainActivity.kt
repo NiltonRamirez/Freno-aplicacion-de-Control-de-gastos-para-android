@@ -17,7 +17,9 @@ import co.freno.app.ui.BackupActions
 import co.freno.app.ui.FrenoRoot
 import co.freno.app.ui.FrenoViewModel
 import co.freno.app.ui.reports.ReportPdf
+import co.freno.app.ui.satellite.SatelliteRoot
 import co.freno.app.ui.theme.FrenoTheme
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 
 class MainActivity : ComponentActivity() {
@@ -30,6 +32,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        // Freno principal: al abrirlo en la casa trae solo los gastos de los satélites emparejados.
+        if (!BuildConfig.SATELLITE) {
+            val app = application as FrenoApp
+            app.scope.launch { runCatching { app.satelliteClient.syncAll() } }
+        }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         readDraft(intent)
@@ -39,6 +50,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) readDraft(intent)
         enableEdgeToEdge()
+        if (BuildConfig.SATELLITE) {
+            // Freno Satélite: una sola pantalla y su propia base de datos.
+            setContent { FrenoTheme { SatelliteRoot() } }
+            return
+        }
         setContent {
             FrenoTheme {
                 val vm: FrenoViewModel = viewModel(factory = FrenoViewModel.Factory)

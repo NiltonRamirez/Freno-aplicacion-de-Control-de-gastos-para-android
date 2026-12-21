@@ -2,4 +2,6 @@
 <!-- Archivos que la app puede compartir (PDF de reportes). -->
 <paths>
     <cache-path name="reports" path="reports/" />
+    <!-- Archivo de Freno Satélite para mandar por WhatsApp. -->
+    <cache-path name="satelite" path="satelite/" />
 </paths>

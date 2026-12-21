@@ -145,10 +145,13 @@ fun MovementsScreen(
                     )
                 },
                 supportingContent = {
+                    val person = e.personId?.let { id -> state.persons.firstOrNull { it.id == id } }
                     val parts = listOfNotNull(
+                        person?.let { "👤 ${it.name}" },
                         formatDay(e.date),
                         if (avoided) "No lo compraste" else state.methodLabel(e.method, e.accountId),
                         e.note,
+                        e.comment?.let { "💬 $it" },
                     )
                     Text(parts.joinToString(" · "))
                 },
@@ -277,11 +280,13 @@ private fun EditExpenseDialog(
     var method by remember { mutableStateOf(expense.method) }
     var accountId by remember { mutableStateOf(expense.accountId) }
     var note by remember { mutableStateOf(expense.note.orEmpty()) }
+    var comment by remember { mutableStateOf(expense.comment.orEmpty()) }
+    val person = expense.personId?.let { id -> state.persons.firstOrNull { it.id == id } }
     var confirmDelete by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Editar gasto") },
+        title = { Text(if (person != null) "Gasto de ${person.name}" else "Editar gasto") },
         text = {
             Column(
                 Modifier.verticalScroll(rememberScrollState()),
@@ -336,6 +341,18 @@ private fun EditExpenseDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (person != null || expense.comment != null) {
+                    OutlinedTextField(
+                        value = comment,
+                        onValueChange = { comment = it.take(200) },
+                        label = { Text("Comentario") },
+                        placeholder = { Text("Por ejemplo: remedios del mes") },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (expense.remoteId != null) {
+                        Text("Llegó de Freno Satélite.", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
                 Spacer(Modifier.height(4.dp))
                 TextButton(onClick = { confirmDelete = true }) { Text("Eliminar gasto", color = DeficitRed) }
             }
@@ -350,6 +367,7 @@ private fun EditExpenseDialog(
                             method = method,
                             accountId = if (method is PaymentMethod.Tarjeta) null else accountId,
                             note = note.trim().ifEmpty { null },
+                            comment = comment.trim().ifEmpty { null },
                         ),
                     )
                 },
