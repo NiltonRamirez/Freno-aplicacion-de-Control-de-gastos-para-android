@@ -221,7 +221,14 @@ fun FrenoRoot(
                 },
                 modifier = modifier,
             )
-            Tab.CUENTAS -> DashboardScreen(state, modifier)
+            Tab.CUENTAS -> DashboardScreen(
+                state,
+                onReconcile = { id, balance ->
+                    actions.reconcileAccount(id, balance)
+                    say("${state.ledger.name(id)} quedó en ${Money.format(balance)}")
+                },
+                modifier = modifier,
+            )
             Tab.INVERSIONES -> InvestmentsScreen(
                 state = state,
                 onSave = { actions.saveInvestment(it); say(if (it.archived) "${it.name} eliminada" else "${it.name} guardada") },

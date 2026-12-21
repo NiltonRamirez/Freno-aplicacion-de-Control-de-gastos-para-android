@@ -142,6 +142,7 @@ class FrenoViewModel(
     override fun deleteCardCharge(id: String) = io { repo.deleteCardCharge(id) }
     override fun payDebt(debtId: String, amount: Long, date: String, fromAccountId: String?) =
         io { repo.payDebt(debtId, amount, date, fromAccountId) }
+    override fun reconcileAccount(accountId: String, realBalance: Long) = io { repo.reconcileAccount(accountId, realBalance) }
     override fun registerRecurringIncome(id: String, amount: Long) = io { repo.registerRecurringIncome(id, amount) }
     override fun addAccount(name: String, kind: AccountKind, openingBalance: Long, chargesGmf: Boolean) =
         io { repo.addAccount(name, kind, openingBalance, chargesGmf) }
