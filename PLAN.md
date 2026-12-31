@@ -3,7 +3,7 @@
 > Plan de proyecto para construir con Claude Code.
 > Objetivo: ver el impacto de un gasto **antes** de hacerlo, para que eso frene el gasto, y convertir la salida de deudas y el ahorro en un juego con metas reales.
 
-> **Alcance (aclarado el 2 de diciembre de 2026):** Freno es solo para el control de gastos y la vida financiera. La app de mantenimiento de la moto es un proyecto aparte y no forma parte de Freno en ninguna versión. La "Moto" que aparece abajo es solo el crédito de la moto, como una deuda más.
+> **Alcance (aclarado el 2 de diciembre de 2026):** Freno es solo para el control de gastos y la vida financiera. La app de mantenimiento de la moto es un proyecto aparte y no forma parte de Freno en ninguna versión.
 >
 > **Plataforma:** Freno se construye como app nativa de Android (Kotlin + Jetpack Compose + Room) en la carpeta `freno-android/`. Las secciones técnicas de abajo describen la versión PWA original; el README de `freno-android/` explica qué reemplaza a qué. Versión 1 = Fase 1; versión 2 = Fases 2 y 3.
 
@@ -14,35 +14,19 @@
 - País y moneda: Colombia, pesos colombianos (COP), sin decimales en pantalla.
 - Zona horaria: `America/Bogota`.
 - Uso principal: celular. Los datos se guardan **solo en el teléfono**, sin servidor ni cuentas.
-- Problema que resuelve: uso impulsivo de tarjetas de crédito. Hoy los compromisos mensuales superan el ingreso.
+- Problema que resuelve: uso impulsivo de tarjetas de crédito. Los compromisos mensuales pueden llegar a superar el ingreso.
 
 ### Datos iniciales (semilla)
 
-Precargar estos datos en el primer arranque. Todos se pueden editar desde Ajustes.
+Una instalación nueva arranca **en blanco**: ingreso en 0, sin deudas, gastos fijos en 0 y dos cuentas en cero (Cuenta principal y Efectivo). El repositorio y la app no llevan datos personales de nadie. Cada persona pone sus datos en Ajustes o importa su propia copia de seguridad.
 
-**Ingreso neto mensual:** 8.100.000
-
-| Deuda | Tipo | Saldo | Pago mensual | Cargo fijo mensual |
-|---|---|---|---|---|
-| MC Estándar | Tarjeta | 18.300.171 | 4.538.985 | Cuota de manejo 37.030 |
-| Visa Oro | Tarjeta | 5.544.720 | 524.665 | Seguro 4.800 |
-| MC Clásica (mamá) | Tarjeta | 3.812.322 | 1.523.488 | Cuota de manejo 37.000 |
-| Moto | Crédito | 12.120.000 (estimado: 12 × 1.010.000) | 1.010.000 | — |
-
-- La tasa de interés de cada tarjeta es **desconocida por ahora**: el campo queda vacío y se puede editar. Cuando falte, la app muestra "Agrega la tasa de tu extracto" en lugar de inventar un valor.
-- El crédito de la moto termina en 12 cuotas desde diciembre de 2026, con fecha final en noviembre de 2027 (editable).
-
-| Gasto fijo | Mensual |
-|---|---|
-| Arriendo | 500.000 |
-| Comida | 600.000 |
-
-**Situación actual calculada:** compromisos por 8.775.968 frente a un ingreso de 8.100.000, es decir, un **déficit de −675.968 al mes**. La app debe manejar este caso desde el primer día (ver "Modo rescate" en la sección 5.3).
+- La tasa de interés de cada tarjeta es opcional y se puede editar. Cuando falte, la app muestra "Agrega la tasa de tu extracto" en lugar de inventar un valor.
+- Los compromisos pueden superar el ingreso (**déficit**). La app debe manejar este caso desde el primer día (ver "Modo rescate" en la sección 5.3).
 
 **Metas:**
 1. Salir del déficit.
 2. Pagar las tarjetas.
-3. Fondo de emergencia = 3 × ingreso = **24.300.000**.
+3. Fondo de emergencia = 3 × ingreso.
 4. Ahorro en un producto bancario (tipo, tasa y plazo aún por definir; dejarlo configurable).
 
 ---
@@ -110,7 +94,7 @@ freno/
 
 interface Settings {
   id: 'main';
-  monthlyIncome: number;            // 8100000
+  monthlyIncome: number;            // 0 hasta configurarlo
   payday: number;                   // día del mes en que llega el sueldo (por defecto 1)
   hoursWorkedPerMonth: number;      // para "esto cuesta X horas de trabajo" (por defecto 192)
   savingsProduct?: {
@@ -159,7 +143,7 @@ interface Debt {
   monthlyFees: number;              // cuota de manejo + seguro
   rateEM?: number;                  // tasa efectiva mensual (opcional hasta tener el extracto)
   endDate?: string;                 // créditos con plazo fijo
-  isMom?: boolean;                  // marca la tarjeta de la mamá
+  isMom?: boolean;                  // marca una tarjeta de otra persona
 }
 
 interface DebtPayment {
@@ -222,15 +206,14 @@ El presupuesto diario es **dinámico**: si un día gastas menos, el sobrante se 
 
 ### 5.3 Modo rescate (déficit)
 
-Si `libreMes < 0`, como pasa hoy con −675.968:
-- Pantalla de inicio con banner rojo: "Tus compromisos superan tu ingreso en $ 675.968".
+Si `libreMes < 0`:
+- Pantalla de inicio con banner rojo: "Tus compromisos superan tu ingreso en $ X".
 - Presupuesto diario en $ 0 y **todo gasto variable** pasa por el freno con advertencia fuerte.
 - Tarjeta de "Plan de salida" con acciones sugeridas (configurables y marcables como hechas):
   - Revisar si los pagos de las tarjetas son el mínimo o un monto elegido.
   - Agregar las tasas de interés desde los extractos.
-  - Hablar con la mamá sobre la tarjeta MC Clásica.
-  - Usar la prima de diciembre como abono extra.
-  - Mostrar la fecha en que termina la moto: "En noviembre de 2027 se liberan $ 1.010.000/mes".
+  - Usar la prima como abono extra.
+  - Mostrar la fecha en que termina cada crédito: "En junio se liberan $ X/mes".
 - Salir del modo rescate desbloquea la insignia **"A flote"** y el Nivel 2.
 
 ### 5.4 El freno: impacto antes de gastar (`impact.ts`)
@@ -305,8 +288,8 @@ Botones del freno:
 | Nivel | Nombre | Se completa cuando |
 |---|---|---|
 | 1 | Rescate | `libreMes ≥ 0` durante un mes completo |
-| 2 | Cazador de jefes | Las tres tarjetas en saldo 0 (cada tarjeta es un jefe) |
-| 3 | Escudo | Fondo de emergencia = 24.300.000 |
+| 2 | Cazador de jefes | Todas las tarjetas en saldo 0 (cada tarjeta es un jefe) |
+| 3 | Escudo | Fondo de emergencia = 3 × ingreso |
 | 4 | Constructor | Primer aporte al producto bancario, y luego metas por hitos |
 
 El XP muestra rangos cosméticos dentro de cada nivel (por ejemplo, "Rescate · Rango 3"). Los niveles **solo** avanzan con dinero real.
@@ -315,7 +298,7 @@ El XP muestra rangos cosméticos dentro de cada nivel (por ejemplo, "Rescate · 
 
 - Cada tarjeta es un jefe con barra de vida = `balance / initialBalance`.
 - Cada pago muestra una animación de "golpe" con el monto.
-- Usar la tarjeta para comprar **le da vida al jefe** (animación inversa y un mensaje como "La MC Estándar se curó $ 80.000").
+- Usar la tarjeta para comprar **le da vida al jefe** (animación inversa y un mensaje como "La Tarjeta A se curó $ 80.000").
 - Derrotar un jefe desbloquea una insignia con el nombre de la tarjeta.
 
 ### 6.4 Rachas
@@ -332,7 +315,7 @@ El XP muestra rangos cosméticos dentro de cada nivel (por ejemplo, "Rescate · 
 - **Sin plástico**: 7 días sin tarjeta, con variantes de 30 y 90.
 - **A flote**: salir del modo rescate.
 - **Jefe derrotado: [nombre]**: una por tarjeta saldada.
-- **Libre de la moto**: crédito de la moto pagado.
+- **Libre del crédito**: un crédito pagado.
 - **Escudo 25 / 50 / 75 / 100 %**: hitos del fondo de emergencia.
 - **Ahorro evitado 100 mil / 1 M**: según el contador de dinero no gastado.
 
@@ -397,7 +380,7 @@ Navegación: barra inferior con **Inicio · Deudas · Metas · Historial · Más
 ### Fase 1: MVP usable (prioridad)
 
 - [ ] Proyecto Vite + React + TS + Tailwind + PWA (manifest, íconos, service worker, funciona sin internet).
-- [ ] Esquema Dexie y semilla con los datos de la sección 1.
+- [ ] Esquema Dexie y semilla en blanco (sección 1).
 - [ ] `money.ts`, `budget.ts` e `impact.ts` con pruebas.
 - [ ] Inicio: barra de vida, restante del mes, modo rescate.
 - [ ] Flujo "Quiero gastar" con el freno (las tres métricas principales).
@@ -409,7 +392,7 @@ Navegación: barra inferior con **Inicio · Deudas · Metas · Historial · Más
 
 **Criterios de aceptación**
 - Se instala en Android (Chrome) y iPhone (Safari → "Agregar a inicio") y abre sin conexión.
-- Con la semilla, el inicio muestra el déficit de $ 675.968 y el modo rescate.
+- Con compromisos mayores que el ingreso, el inicio muestra el déficit y el modo rescate.
 - Un gasto de $ 50.000 en el freno muestra en vivo vida del día, horas de trabajo y equivalencia en comida.
 - Pausar un gasto lo saca del presupuesto hasta que se confirme.
 - Los datos persisten al cerrar y abrir la app.
@@ -426,8 +409,8 @@ Navegación: barra inferior con **Inicio · Deudas · Metas · Historial · Más
 - [ ] Contador de "Dinero que no gastaste".
 
 **Criterios de aceptación**
-- Registrar un pago de $ 500.000 a la Visa Oro baja su barra de vida y suma XP.
-- Comprar con la MC Estándar sube su saldo y muestra el mensaje de curación.
+- Registrar un pago de $ 500.000 a una tarjeta baja su barra de vida y suma XP.
+- Comprar con una tarjeta sube su saldo y muestra el mensaje de curación.
 - Las rachas y el XP no se duplican al abrir la app varias veces el mismo día.
 
 ### Fase 3: Datos reales y proyecciones
@@ -443,12 +426,11 @@ Navegación: barra inferior con **Inicio · Deudas · Metas · Historial · Más
 
 Toda la plata pasa por cuentas con partida doble: cada movimiento es un asiento cuyas líneas suman cero, y el saldo de cada cuenta se calcula sumando sus movimientos. En pantalla se usa lenguaje simple ("sale de BBVA, entra a Comida"), no jerga contable. Lógica en `core/Ledger.kt`.
 
-- **Cuentas de Nilton al corte (8 de diciembre de 2026):** BBVA Nómina 224.729, Nequi 164.134, Nu 0 (distinta de la cajita Nu).
-- **4x1000:** solo Nu lo cobra; BBVA y Nequi están exentas.
-- **Salario:** valor base de 8.100.000 que se confirma o corrige cada mes antes de aplicarlo (es variable). Llega a BBVA Nómina el día 1 de cada mes.
-- **Débitos automáticos:** ninguno. Nilton los desactivó; cada pago de tarjeta o crédito lo registra él desde la cuenta que elija.
-- **Tarjetas:** la compra completa sube la deuda el día de la compra; intereses y cuota de manejo los registra Nilton desde el extracto como gasto financiero. Las cuentas de ahorro no cobran intereses ni cuota de manejo.
-- **MC Clásica (mamá):** la deuda es de Nilton; el nombre solo indica de quién es el plástico.
+- **Cuentas:** la app arranca con Cuenta principal y Efectivo en 0; cada persona agrega las suyas y las cuadra con el saldo real.
+- **4x1000:** se marca en cada cuenta que lo cobra.
+- **Salario:** valor base (el ingreso de Ajustes) que se confirma o corrige cada mes antes de aplicarlo (es variable). Llega a la cuenta principal el día 1 de cada mes.
+- **Débitos automáticos:** ninguno; cada pago de tarjeta o crédito se registra a mano desde la cuenta que se elija.
+- **Tarjetas:** la compra completa sube la deuda el día de la compra; intereses y cuota de manejo se registran desde el extracto como gasto financiero. Las cuentas de ahorro no cobran intereses ni cuota de manejo.
 - **Efectivo:** cuenta "Efectivo" que arranca en 0.
 - **Historial:** se arranca desde los saldos iniciales al corte, sin reconstruir meses anteriores. Los gastos viejos en efectivo o débito quedan sin cuenta.
 
@@ -462,7 +444,7 @@ Toda la plata pasa por cuentas con partida doble: cada movimiento es un asiento 
 
 Freno lee los avisos de compra con `NotificationListenerService`, saca valor, comercio y tarjeta, y crea un **borrador**. Muestra su propia notificación con Aprobar / Rechazar / Editar; nada se registra sin aprobación. Todo es local. Lógica en `core/Capture.kt`.
 
-- **Fuentes que avisan a Nilton:** BBVA (cuenta de nómina, MC Estándar y Visa Oro), Nu (cuenta y tarjeta de crédito) y Nequi. La MC Clásica no genera avisos. Otros bancos y "Otras apps" quedan apagados y se pueden activar en Ajustes.
+- **Fuentes activas por defecto:** BBVA, Nu y Nequi. Otros bancos y "Otras apps" quedan apagados y se pueden activar en Ajustes.
 - **Un lector por banco + uno genérico:** cada banco puede tener patrones propios (por ejemplo, el envío con llave de BBVA); si no coinciden, el lector genérico busca el monto en pesos, el comercio y los 4 últimos dígitos. Descarta códigos, compras rechazadas, retiros, pagos a tus tarjetas y publicidad.
 - **Tarjetas:** se distinguen por sus 4 últimos dígitos (asociables en Ajustes y aprendidos al corregir). Sin tarjeta conocida se usa el método por defecto de la fuente (débito si no se eligió).
 - **Traspasos entre tus cuentas:** un envío y una llegada del mismo valor en dos fuentes, con menos de 10 minutos de diferencia, no son gasto (por ejemplo, BBVA → Nequi).
@@ -472,7 +454,7 @@ Freno lee los avisos de compra con `NotificationListenerService`, saca valor, co
 
 - [x] Infraestructura común, lector genérico, bandeja "Por revisar", ajustes por fuente y tarjetas por 4 dígitos.
 - [x] BBVA: envío con llave. Nequi: plata recibida.
-- [ ] Patrones de compra con tarjeta de BBVA y Nu, y pago en comercio con Nequi, con avisos reales de Nilton.
+- [ ] Patrones de compra con tarjeta de BBVA y Nu, y pago en comercio con Nequi, con avisos reales.
 
 ---
 
@@ -506,16 +488,3 @@ Reglas de trabajo para Claude Code:
 - La lógica de dinero solo vive en `src/lib/` y siempre con pruebas.
 - Si un dato del usuario falta (tasas, producto bancario), dejar el campo editable y un mensaje en la interfaz. Nunca inventar valores.
 - Hacer commits pequeños con mensajes en español.
-
----
-
-## 12. Pendientes del usuario
-
-- [ ] Tasas de interés de las tres tarjetas (desde los extractos).
-- [ ] Confirmar si los pagos de las tarjetas son el mínimo o un monto elegido.
-- [ ] Confirmar si la cuota de manejo y el seguro ya están incluidos en el pago mensual.
-- [ ] Saldo real del crédito de la moto.
-- [ ] Gastos que faltan: servicios, internet, celular, transporte, salud y gustos.
-- [ ] Prima u otros ingresos extra.
-- [ ] Producto bancario: tipo, tasa E.A., monto mínimo y plazo.
-- [ ] Acuerdo con la mamá sobre la tarjeta MC Clásica.

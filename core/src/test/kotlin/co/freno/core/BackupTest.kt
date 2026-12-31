@@ -6,19 +6,19 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 class BackupTest {
-    private val settings = BackupSettings(Seed.MONTHLY_INCOME, 1, 192, createdAt = "2026-12-01T08:00:00-05:00")
+    private val settings = BackupSettings(Sample.MONTHLY_INCOME, 1, 192, createdAt = "2026-12-01T08:00:00-05:00")
 
     private fun sample() = Backup(
         exportedAt = "2026-12-02T10:00:00-05:00",
         settings = settings,
-        categories = Seed.categories,
-        debts = Seed.debts.map { if (it.id == "visa-oro") it.copy(rateEM = 0.0215, archived = true) else it },
-        debtPayments = listOf(DebtPayment("p1", "moto", 1_010_000, "2026-12-01", extra = false)),
-        goals = Seed.goals,
+        categories = Sample.categories,
+        debts = Sample.debts.map { if (it.id == "tarjeta-b") it.copy(rateEM = 0.0215, archived = true) else it },
+        debtPayments = listOf(DebtPayment("p1", "credito", 800_000, "2026-12-01", extra = false)),
+        goals = Sample.goals,
         goalContributions = listOf(GoalContribution("g1", "emergencia", 50_000, "2026-12-01")),
         expenses = listOf(
             Expense("e1", 12_000, "gustos", PaymentMethod.Efectivo, "café", "2026-12-01", ExpenseStatus.CONFIRMADO, null, "2026-12-01T09:00:00-05:00"),
-            Expense("e2", 80_000, "gustos", PaymentMethod.Tarjeta("mc-estandar", 6), null, "2026-12-02", ExpenseStatus.PAUSADO, "2026-12-03T10:00:00-05:00", "2026-12-02T10:00:00-05:00"),
+            Expense("e2", 80_000, "gustos", PaymentMethod.Tarjeta("tarjeta-a", 6), null, "2026-12-02", ExpenseStatus.PAUSADO, "2026-12-03T10:00:00-05:00", "2026-12-02T10:00:00-05:00"),
             Expense("e3", 30_000, "hormiga", PaymentMethod.Debito, null, "2026-12-02", ExpenseStatus.DESCARTADO, null, "2026-12-02T11:00:00-05:00"),
         ),
         extraIncomes = listOf(ExtraIncome("i1", 1_000_000, "2026-12-15", "Prima")),
@@ -49,7 +49,7 @@ class BackupTest {
         val e2 = BackupCodec.decode(text).expenses.first { it.id == "e2" }.method as PaymentMethod.Tarjeta
         assertEquals(false, e2.interestFree)
         val conPromo = sample().let { b ->
-            b.copy(expenses = b.expenses.map { if (it.id == "e2") it.copy(method = PaymentMethod.Tarjeta("mc-estandar", 6, true)) else it })
+            b.copy(expenses = b.expenses.map { if (it.id == "e2") it.copy(method = PaymentMethod.Tarjeta("tarjeta-a", 6, true)) else it })
         }
         assertEquals(conPromo, BackupCodec.decode(BackupCodec.encode(conPromo)))
     }
@@ -80,21 +80,21 @@ class BackupTest {
     @Test fun ignoraCamposDesconocidosYTablasFaltantes() {
         val text = """
             {"app":"freno","formatVersion":1,"exportedAt":"2026-12-02","campoNuevo":true,
-             "settings":{"monthlyIncome":8100000,"payday":1,"hoursWorkedPerMonth":192,"createdAt":"2026-12-01"}}
+             "settings":{"monthlyIncome":4500000,"payday":1,"hoursWorkedPerMonth":192,"createdAt":"2026-12-01"}}
         """.trimIndent()
         val b = BackupCodec.decode(text)
         assertTrue(b.expenses.isEmpty())
-        assertEquals(8_100_000, b.settings.monthlyIncome)
+        assertEquals(4_500_000, b.settings.monthlyIncome)
     }
 
     private fun withLedger(): Backup {
-        val m = LedgerMigration.fromExisting("2026-12-08", Seed.categories, Seed.debts, emptyList(), Seed.cashAccounts)
-        val bbva = m.accounts.first { it.id == Seed.BBVA_ID }
+        val m = LedgerMigration.fromExisting("2026-12-08", Sample.categories, Sample.debts, emptyList(), Sample.cashAccounts)
+        val bbva = m.accounts.first { it.id == Seed.MAIN_ACCOUNT_ID }
         val gasto = Ledger.expense("j1", "2026-12-08", bbva, SystemAccounts.forCategory("comida"), 20_000, "Almuerzo", "e1")
         return sample().copy(
             accounts = m.accounts,
             journalEntries = m.openings + gasto,
-            recurringIncomes = listOf(Seed.salary(8_100_000, 1)),
+            recurringIncomes = listOf(Seed.salary(4_500_000, 1)),
         )
     }
 
@@ -115,7 +115,7 @@ class BackupTest {
         }
         val malo = b.copy(journalEntries = b.journalEntries.dropLast(1) + descuadrado)
         assertFailsWith<InvalidBackupException> { BackupCodec.decode(BackupCodec.encode(malo)) }
-        val sinCuenta = b.copy(accounts = b.accounts.filter { it.id != Seed.BBVA_ID })
+        val sinCuenta = b.copy(accounts = b.accounts.filter { it.id != Seed.MAIN_ACCOUNT_ID })
         assertFailsWith<InvalidBackupException> { BackupCodec.decode(BackupCodec.encode(sinCuenta)) }
     }
 }

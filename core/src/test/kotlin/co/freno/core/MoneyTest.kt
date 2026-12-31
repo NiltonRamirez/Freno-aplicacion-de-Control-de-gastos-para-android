@@ -5,13 +5,13 @@ import kotlin.test.assertEquals
 
 class MoneyTest {
     @Test fun formateaPesosConPuntos() {
-        assertEquals("$ 675.968", Money.format(675_968))
-        assertEquals("$ 8.100.000", Money.format(8_100_000))
+        assertEquals("$ 515.000", Money.format(515_000))
+        assertEquals("$ 4.500.000", Money.format(4_500_000))
         assertEquals("$ 0", Money.format(0))
     }
 
     @Test fun formateaNegativos() {
-        assertEquals("-$ 675.968", Money.format(-675_968))
+        assertEquals("-$ 515.000", Money.format(-515_000))
     }
 
     @Test fun redondeaAPesosEnteros() {

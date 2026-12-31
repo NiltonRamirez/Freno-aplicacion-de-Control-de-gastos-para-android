@@ -1,7 +1,7 @@
 # Freno (Android)
 
 App nativa en Kotlin + Jetpack Compose que implementa `PLAN.md` en Android
-(Galaxy S25 Ultra, Android 15). Los datos viven solo en el teléfono (Room / SQLite),
+(8.0 o más nuevo). Los datos viven solo en el teléfono (Room / SQLite),
 sin permiso de Internet.
 
 ## Módulos
@@ -9,15 +9,16 @@ sin permiso de Internet.
 | Módulo | Qué contiene |
 |---|---|
 | `core/` | Kotlin puro, sin Android. Modelo de datos, `Money` (formato COP), `BudgetCalculator` (presupuesto del mes, modo rescate) y la semilla. Toda la lógica de dinero va aquí, con pruebas. |
-| `app/` | App Android: base de datos Room, repositorio que precarga la semilla en el primer arranque y la pantalla de Inicio en Compose. |
+| `app/` | App Android: base de datos Room, repositorio que crea los datos en blanco en el primer arranque y la pantalla de Inicio en Compose. |
 
 ## Cómo abrirlo
 
 1. Abre esta carpeta en Android Studio (Ladybug o más nuevo). Sincroniza Gradle.
-2. Conecta el S25 Ultra con depuración USB activa y pulsa ▶ Run.
+2. Conecta el teléfono con depuración USB activa y pulsa ▶ Run.
 3. Pruebas de la lógica: `./gradlew :core:test`.
 
-Con la semilla, el Inicio muestra el modo rescate con un déficit de $ 675.968.
+Una instalación nueva arranca en blanco: pon tu ingreso, gastos fijos y deudas en Ajustes, o importa tu copia.
+El repositorio no lleva datos personales; las pruebas usan cifras inventadas (`Sample.kt`).
 
 ## Equivalencias con PLAN.md
 
@@ -36,7 +37,7 @@ Vitest → JUnit, `date-fns-tz` → `java.time` con `America/Bogota`.
 - **Reporte mensual**: el 1 de cada mes, al abrir la app, se guarda el reporte del mes que terminó (ingresos, gastos por categoría, lo que el freno te evitó, deudas, intereses pagados frente a ganados y patrimonio neto). También hay una vista parcial del mes en curso y se puede compartir en PDF.
 - **Tarjeta sin intereses**: en Quiero gastar, al elegir una tarjeta, el interruptor "Sin intereses" hace que el freno muestre solo el valor de las cuotas, sin intereses.
 - **Tarjetas**: cada tarjeta tiene su historial de cargos (valor, fecha, cuotas, con o sin interés) y su día de corte y de pago. Con interés, cada cuota se calcula con la tasa mensual de la tarjeta sobre lo que falta de esa compra (cuota fija); sin interés, el valor se reparte en partes iguales. Muestra el próximo cargo estimado (cuotas, intereses y cuota de manejo), los próximos 6 cortes y lo que falta de cada compra. Las compras con tarjeta en Quiero gastar entran solas al historial y suben el saldo. Registrar un pago baja el saldo y cuenta como gasto del mes.
-- **Gastos desde avisos del banco**: con "Acceso a notificaciones", Freno lee los avisos de BBVA, Nu y Nequi (y de otros bancos si los activas), arma un borrador con valor, comercio y tarjeta y muestra su propia notificación "¿Registro este gasto?" con Aprobar, Rechazar y Editar. Nada se registra sin aprobación. Los borradores también quedan en "Por revisar" desde el Inicio. Las tarjetas se reconocen por sus 4 últimos dígitos (Freno lo aprende al corregir), las categorías por el comercio, los avisos repetidos (app y SMS) cuentan una vez y un envío entre tus cuentas (por ejemplo, de BBVA a Nequi) se reconoce solo y no se pide como gasto. La plata que te llega ("Te enviaron $50.000") llega como "¿Registro este ingreso?": al aprobarla se anota como ingreso extra en esa cuenta, y si es el salario en BBVA cerca del día de pago, se confirma como el salario del mes con su valor real. Todo pasa en el teléfono. Lógica en `core/Capture.kt`.
+- **Gastos desde avisos del banco**: con "Acceso a notificaciones", Freno lee los avisos de BBVA, Nu y Nequi (y de otros bancos si los activas), arma un borrador con valor, comercio y tarjeta y muestra su propia notificación "¿Registro este gasto?" con Aprobar, Rechazar y Editar. Nada se registra sin aprobación. Los borradores también quedan en "Por revisar" desde el Inicio. Las tarjetas se reconocen por sus 4 últimos dígitos (Freno lo aprende al corregir), las categorías por el comercio, los avisos repetidos (app y SMS) cuentan una vez y un envío entre tus cuentas (por ejemplo, de BBVA a Nequi) se reconoce solo y no se pide como gasto. La plata que te llega ("Te enviaron $50.000") llega como "¿Registro este ingreso?": al aprobarla se anota como ingreso extra en esa cuenta, y si es el salario en tu cuenta principal cerca del día de pago, se confirma como el salario del mes con su valor real. Todo pasa en el teléfono. Lógica en `core/Capture.kt`.
 - Base de datos v11 con migraciones desde v1: al reinstalar no se pierden los datos.
 
 ## Pendiente (Fase 1)

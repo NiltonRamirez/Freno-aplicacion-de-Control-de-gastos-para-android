@@ -11,7 +11,7 @@ android {
 
     defaultConfig {
         applicationId = "co.freno.app"
-        // Galaxy S25 Ultra trae Android 15 (API 35); minSdk 26 cubre java.time sin desugaring.
+        // minSdk 26 cubre java.time sin desugaring.
         minSdk = 26
         targetSdk = 35
         versionCode = 9

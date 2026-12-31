@@ -54,13 +54,13 @@ data class LedgerUi(
     /** Bancos, billeteras y efectivo: de donde se paga y a donde llega la plata. */
     val moneyAccounts: List<Account>
         get() = accounts.filter { it.type == AccountType.ACTIVO && it.kind != AccountKind.INVERSION && !it.archived }
-            .sortedWith(compareBy({ it.id != Seed.BBVA_ID }, { it.kind == AccountKind.EFECTIVO }, { it.name }))
+            .sortedWith(compareBy({ it.id != Seed.MAIN_ACCOUNT_ID }, { it.kind == AccountKind.EFECTIVO }, { it.name }))
 
     val ready: Boolean get() = accounts.isNotEmpty()
 
     fun balance(id: String): Long = balances[id] ?: 0L
 
-    fun name(id: String?): String = accounts.firstOrNull { it.id == id }?.name ?: "BBVA Nómina"
+    fun name(id: String?): String = accounts.firstOrNull { it.id == id }?.name ?: Seed.MAIN_ACCOUNT_NAME
 
     /** Cuentas que se pueden cuadrar con el banco: tuyas, inversiones y deudas vigentes. */
     val reconcilable: List<Account>

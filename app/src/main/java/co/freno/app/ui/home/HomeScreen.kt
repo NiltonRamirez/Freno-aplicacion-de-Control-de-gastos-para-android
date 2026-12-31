@@ -59,6 +59,7 @@ fun HomeScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Text("Freno", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        if (state.settings.monthlyIncome <= 0) SetupCard(onOpenSettings)
         state.ledger.pendingIncomes.forEach { SalaryBanner(state, it, onRegisterIncome) }
         if (budget.isRescueMode) RescueBanner(budget)
         val drafts = state.capture.pending.size
@@ -106,7 +107,7 @@ fun HomeScreen(
                 }
             }
         }
-        if (state.backupOverdue) {
+        if (state.backupOverdue && state.settings.monthlyIncome > 0) {
             Card(Modifier.fillMaxWidth().clickable(onClick = onOpenSettings)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("Haz una copia de seguridad", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -133,6 +134,23 @@ fun HomeScreen(
         }
         // Espacio para que el botón flotante no tape la última tarjeta.
         Spacer(Modifier.height(72.dp))
+    }
+}
+
+/** Instalación nueva: todo está en cero hasta que la persona ponga sus datos o importe su copia. */
+@Composable
+private fun SetupCard(onOpenSettings: () -> Unit) {
+    Card(
+        Modifier.fillMaxWidth().clickable(onClick = onOpenSettings),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Empieza por tus datos", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(
+                "Toca para poner en Ajustes tu ingreso, tus gastos fijos y tus deudas. Si ya usabas Freno, ahí mismo importas tu copia.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
     }
 }
 
