@@ -108,7 +108,7 @@ data class CardLinkEntity(
     val debtId: String,
 )
 
-/** Comercio (llave normalizada) → categoría que Nilton eligió la última vez. */
+/** Comercio (llave normalizada) → categoría que el usuario eligió la última vez. */
 @Entity(tableName = "merchant_categories")
 data class MerchantCategoryEntity(
     @PrimaryKey val merchantKey: String,
@@ -129,7 +129,7 @@ interface CaptureDao {
     @Upsert
     suspend fun upsertDraft(item: ExpenseDraftEntity)
 
-    /** Borra borradores ya decididos y viejos; los pendientes se quedan hasta que Nilton decida. */
+    /** Borra borradores ya decididos y viejos; los pendientes se quedan hasta que el usuario decida. */
     @Query("DELETE FROM expense_drafts WHERE status != 'pendiente' AND postedAtMillis < :before")
     suspend fun deleteDecidedBefore(before: Long)
 

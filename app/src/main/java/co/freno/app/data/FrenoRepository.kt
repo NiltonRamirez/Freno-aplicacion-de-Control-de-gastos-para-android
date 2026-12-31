@@ -7,6 +7,7 @@ import co.freno.app.ui.UserSettings
 import co.freno.core.BOGOTA
 import co.freno.core.Backup
 import co.freno.core.BudgetCalculator
+import co.freno.core.CaptureSources
 import co.freno.core.CardCharge
 import co.freno.core.Category
 import co.freno.core.Debt
@@ -55,7 +56,7 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
     private fun nowIso(): String = ZonedDateTime.now(BOGOTA).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
     private fun newId(): String = UUID.randomUUID().toString()
 
-    /** Precarga los datos de PLAN.md (sección 1) solo la primera vez que se abre la app. */
+    /** Crea los ajustes y categorías en blanco ([Seed]) solo la primera vez que se abre la app. */
     suspend fun seedIfEmpty() {
         if (db.settingsDao().count() > 0) return
         db.withTransaction {
@@ -68,14 +69,13 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
                 ),
             )
             db.categoryDao().upsertAll(Seed.categories.map(CategoryEntity::from))
-            db.debtDao().upsertAll(Seed.debts.map(DebtEntity::from))
             db.goalDao().upsertAll(Seed.goals.map(GoalEntity::from))
         }
     }
 
     /**
      * Cuentas unificadas (v2): la primera vez crea las cuentas y sus saldos iniciales a partir de las
-     * deudas, inversiones y categorías actuales, más BBVA, Nequi y Nu con su saldo real. También corre
+     * deudas, inversiones y categorías actuales, más la cuenta principal y el efectivo en cero. También corre
      * después de importar una copia vieja (formato 4 o anterior), que no trae cuentas.
      */
     suspend fun ensureLedger() {
@@ -90,7 +90,9 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
                 investments = db.investmentDao().getAll().map { it.toDomain() },
                 cashAccounts = Seed.cashAccounts,
             )
-            insertLedger(m.accounts, m.openings, listOf(Seed.salary(settings.monthlyIncome, settings.payday)))
+            // Sin ingreso configurado no hay salario que esperar: se crea al ponerlo en Ajustes.
+            val salary = if (settings.monthlyIncome > 0) listOf(Seed.salary(settings.monthlyIncome, settings.payday)) else emptyList()
+            insertLedger(m.accounts, m.openings, salary)
         }
     }
 
@@ -184,7 +186,8 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
     /** Agrega un banco, billetera o efectivo con su saldo real de hoy. */
     suspend fun addAccount(name: String, kind: AccountKind, openingBalance: Long, chargesGmf: Boolean) {
         db.withTransaction {
-            val acc = Account(newId(), name, AccountType.ACTIVO, kind, chargesGmf = chargesGmf)
+            val id = CaptureSources.accountIdFor(name, accountMap().keys) ?: newId()
+            val acc = Account(id, name, AccountType.ACTIVO, kind, chargesGmf = chargesGmf)
             db.ledgerDao().upsertAccounts(listOf(AccountEntity.from(acc)))
             if (openingBalance != 0L) {
                 val opening = Ledger.opening("apertura-${acc.id}", acc, openingBalance, todayInBogota().toString())
@@ -204,6 +207,10 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
             replaceEntry(id, entry.copy(sourceId = id))
         }
     }
+
+    /** Día en que se empezó a usar la app. */
+    private fun createdOn(settings: SettingsEntity, today: LocalDate): LocalDate =
+        runCatching { LocalDate.parse(settings.createdAt.take(10)) }.getOrDefault(today)
 
     /** Fecha de hoy en Bogotá; cambia sola a medianoche aunque la app siga abierta. */
     private fun todayTicker(): Flow<LocalDate> = flow {
@@ -247,7 +254,7 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
                 debts.map { it.toDomain() },
                 goals.map { it.toDomain() },
                 investments.map { it.toDomain() },
-                runCatching { LocalDate.parse(settings.createdAt.take(10)) }.getOrDefault(today),
+                createdOn(settings, today),
             )
         }
         val ledger = combine(
@@ -255,11 +262,12 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
             db.ledgerDao().observeEntries(),
             db.ledgerDao().observePostings(),
             db.ledgerDao().observeRecurringIncomes(),
-        ) { accountRows, entryRows, postingRows, incomeRows ->
+            db.settingsDao().observe().filterNotNull(),
+        ) { accountRows, entryRows, postingRows, incomeRows, settings ->
             val lines = postingRows.groupBy { it.entryId }
             val entries = entryRows.map { it.toDomain(lines[it.id].orEmpty()) }
             val accounts = accountRows.map { it.toDomain() }
-            val start = LedgerSync.ledgerStart(entries)
+            val start = LedgerSync.trackingStart(createdOn(settings, today), entries)
             val registered = entries.mapNotNull { it.sourceId }.toSet()
             LedgerUi(
                 accounts = accounts,
@@ -498,11 +506,20 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
         replaceEntry(id, null)
     }
 
+    /** Guarda el ingreso y las horas. Si cambia el ingreso, el valor base del salario cambia igual. */
     suspend fun updateSettings(settings: UserSettings) {
-        val current = db.settingsDao().get() ?: return
-        db.settingsDao().upsert(
-            current.copy(monthlyIncome = settings.monthlyIncome, hoursWorkedPerMonth = settings.hoursWorkedPerMonth),
-        )
+        db.withTransaction {
+            val current = db.settingsDao().get() ?: return@withTransaction
+            db.settingsDao().upsert(
+                current.copy(monthlyIncome = settings.monthlyIncome, hoursWorkedPerMonth = settings.hoursWorkedPerMonth),
+            )
+            if (ledgerReady() && settings.monthlyIncome > 0 && settings.monthlyIncome != current.monthlyIncome) {
+                val base = Seed.salary(settings.monthlyIncome, current.payday)
+                val salary = db.ledgerDao().getRecurringIncomes().firstOrNull { it.id == base.id }?.toDomain()
+                    ?.copy(baseAmount = settings.monthlyIncome) ?: base
+                db.ledgerDao().upsertRecurringIncomes(listOf(RecurringIncomeEntity.from(salary)))
+            }
+        }
     }
 
     suspend fun saveCategory(category: Category) {
@@ -521,7 +538,7 @@ class FrenoRepository(private val db: FrenoDatabase, private val prefs: SharedPr
         db.withTransaction {
             val settings = db.settingsDao().get() ?: return@withTransaction
             val today = todayInBogota()
-            val createdOn = runCatching { LocalDate.parse(settings.createdAt.take(10)) }.getOrDefault(today)
+            val createdOn = createdOn(settings, today)
             val saved = db.reportDao().getAll().map { it.toDomain() }
             val month = ReportBuilder.monthToClose(today, createdOn, saved.map { it.month }.toSet()) ?: return@withTransaction
             val report = ReportBuilder.build(

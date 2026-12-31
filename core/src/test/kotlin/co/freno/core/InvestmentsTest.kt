@@ -74,12 +74,12 @@ class InvestmentsTest {
     }
 
     @Test fun resumenDisponibleBloqueadoYPatrimonio() {
-        val s = InvestmentCalculator.summary(listOf(cajita, cdt), Seed.debts, today)
+        val s = InvestmentCalculator.summary(listOf(cajita, cdt), Sample.debts, today)
         assertEquals(6_000_000, s.total)
         assertEquals(1_000_000, s.available)
         assertEquals(5_000_000, s.locked)
-        assertEquals(39_777_213, s.debtTotal)
-        assertEquals(6_000_000 - 39_777_213, s.netWorth)
+        assertEquals(22_000_000, s.debtTotal)
+        assertEquals(6_000_000 - 22_000_000, s.netWorth)
         val later = InvestmentCalculator.summary(listOf(cajita, cdt), emptyList(), LocalDate.of(2027, 6, 1))
         assertEquals(6_000_000, later.available)
     }

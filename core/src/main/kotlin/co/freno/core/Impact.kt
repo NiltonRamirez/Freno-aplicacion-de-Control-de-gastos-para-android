@@ -56,7 +56,9 @@ object ImpactCalculator {
         val candidates = mutableListOf<ImpactMetric>()
 
         // 1. Vida del día (gasto variable) o lo que queda de la categoría fija.
-        if (category != null && isFixed) {
+        if (category != null && isFixed && category.monthlyBudget <= 0) {
+            candidates += ImpactMetric("categoria", "${category.name} no tiene presupuesto. Ponlo en Ajustes")
+        } else if (category != null && isFixed) {
             val left = category.monthlyBudget - BudgetCalculator.spentInCategory(ctx.monthExpenses, category.id, ctx.today) - amount
             candidates += if (left >= 0) {
                 ImpactMetric("categoria", "Te quedarían ${Money.format(left)} de ${category.name} este mes")

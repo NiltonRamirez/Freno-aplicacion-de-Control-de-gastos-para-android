@@ -84,7 +84,7 @@ class CaptureTest {
     @Test fun plataQueLlegaEsIngreso() {
         listOf(
             "Te enviaron plata por Bre-B. Te enviaron \$50.000. Entra a tu app y revisa tu saldo.",
-            "Recibiste \$8.100.000 en tu cuenta de nómina",
+            "Recibiste \$4.500.000 en tu cuenta de nómina",
         ).forEach {
             val r = GenericParser.parse(it)
             assertNotNull(r, it)
@@ -125,21 +125,21 @@ class CaptureTest {
         // Una llegada que todavía espera aprobación también cierra el traspaso.
         val llegadaPendiente = llegada.copy(status = DraftStatus.PENDIENTE)
         assertEquals(llegadaPendiente, CaptureRules.ownTransferPartner(CaptureKind.TRANSFERENCIA, 50_000, "bbva", 1_000_000, listOf(llegadaPendiente)))
-        // Un envío que Nilton ya aprobó como gasto no se toca.
+        // Un envío que el usuario ya aprobó como gasto no se toca.
         assertNull(CaptureRules.ownTransferPartner(CaptureKind.INGRESO, 50_000, "nequi", 1_030_000, listOf(envio.copy(status = DraftStatus.APROBADO))))
     }
 
     @Test fun reconoceElSalario() {
-        val salario = RecurringIncome("salario", "Salario", 8_100_000, toAccountId = Seed.BBVA_ID, day = 1)
+        val salario = RecurringIncome("salario", "Salario", 4_500_000, toAccountId = Seed.MAIN_ACCOUNT_ID, day = 1)
         val d = java.time.LocalDate.parse("2027-01-01")
-        assertEquals(salario to java.time.YearMonth.of(2027, 1), CaptureRules.salaryFor(d, Seed.BBVA_ID, 8_050_000, listOf(salario), emptySet()))
+        assertEquals(salario to java.time.YearMonth.of(2027, 1), CaptureRules.salaryFor(d, Seed.MAIN_ACCOUNT_ID, 4_450_000, listOf(salario), emptySet()))
         // Llega un par de días antes: es el de enero.
-        assertEquals(java.time.YearMonth.of(2027, 1), CaptureRules.salaryFor(java.time.LocalDate.parse("2026-12-30"), Seed.BBVA_ID, 8_100_000, listOf(salario), emptySet())?.second)
+        assertEquals(java.time.YearMonth.of(2027, 1), CaptureRules.salaryFor(java.time.LocalDate.parse("2026-12-30"), Seed.MAIN_ACCOUNT_ID, 4_500_000, listOf(salario), emptySet())?.second)
         // Otra cuenta, poca plata, lejos del día de pago o ya registrado: es un ingreso extra.
-        assertNull(CaptureRules.salaryFor(d, "nequi", 8_100_000, listOf(salario), emptySet()))
-        assertNull(CaptureRules.salaryFor(d, Seed.BBVA_ID, 50_000, listOf(salario), emptySet()))
-        assertNull(CaptureRules.salaryFor(java.time.LocalDate.parse("2027-01-15"), Seed.BBVA_ID, 8_100_000, listOf(salario), emptySet()))
-        assertNull(CaptureRules.salaryFor(d, Seed.BBVA_ID, 8_100_000, listOf(salario), setOf("salario-2027-01")))
+        assertNull(CaptureRules.salaryFor(d, "nequi", 4_500_000, listOf(salario), emptySet()))
+        assertNull(CaptureRules.salaryFor(d, Seed.MAIN_ACCOUNT_ID, 50_000, listOf(salario), emptySet()))
+        assertNull(CaptureRules.salaryFor(java.time.LocalDate.parse("2027-01-15"), Seed.MAIN_ACCOUNT_ID, 4_500_000, listOf(salario), emptySet()))
+        assertNull(CaptureRules.salaryFor(d, Seed.MAIN_ACCOUNT_ID, 4_500_000, listOf(salario), setOf("salario-2027-01")))
 
         val marker = CaptureRules.recurringMarker(salario, java.time.YearMonth.of(2027, 1))
         assertEquals("salario" to java.time.YearMonth.of(2027, 1), CaptureRules.parseRecurringMarker(marker))
@@ -203,11 +203,11 @@ class CaptureTest {
     }
 
     @Test fun elMetodoSaleDeLaTarjetaAsociada() {
-        val links = mapOf("1234" to "visa-oro", "5555" to "tarjeta-borrada")
-        val cards = setOf("visa-oro", "mc-estandar")
-        assertEquals(PaymentMethod.Tarjeta("visa-oro", 1), CaptureRules.method("1234", null, links, cards))
+        val links = mapOf("1234" to "tarjeta-b", "5555" to "tarjeta-borrada")
+        val cards = setOf("tarjeta-b", "tarjeta-a")
+        assertEquals(PaymentMethod.Tarjeta("tarjeta-b", 1), CaptureRules.method("1234", null, links, cards))
         assertEquals(PaymentMethod.Debito, CaptureRules.method("5555", null, links, cards))
-        assertEquals(PaymentMethod.Tarjeta("mc-estandar", 1), CaptureRules.method("0000", PaymentMethod.Tarjeta("mc-estandar", 1), links, cards))
+        assertEquals(PaymentMethod.Tarjeta("tarjeta-a", 1), CaptureRules.method("0000", PaymentMethod.Tarjeta("tarjeta-a", 1), links, cards))
         assertEquals(PaymentMethod.Efectivo, CaptureRules.method(null, PaymentMethod.Efectivo, links, cards))
         assertEquals(PaymentMethod.Debito, CaptureRules.method(null, PaymentMethod.Tarjeta("vieja", 1), links, cards))
     }
@@ -218,7 +218,7 @@ class CaptureTest {
         assertEquals("transporte", CaptureRules.suggestCategory("UBER *TRIP", emptyMap(), active))
         assertEquals("comida", CaptureRules.suggestCategory("D1 SUBA", emptyMap(), active))
         assertNull(CaptureRules.suggestCategory("FERRETERIA EL TORNILLO", emptyMap(), active))
-        // Lo que Nilton eligió antes gana.
+        // Lo que el usuario eligió antes gana.
         val learned = mapOf(CaptureRules.merchantKey("Éxito Calle 80") to "gustos")
         assertEquals("gustos", CaptureRules.suggestCategory("EXITO CALLE 80 #12", learned, active))
         // No sugiere categorías archivadas.

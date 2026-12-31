@@ -13,11 +13,11 @@ import java.time.YearMonth
 object LedgerSync {
     fun entryId(sourceId: String) = "src-$sourceId"
 
-    /** Cuenta de la que sale un gasto: la tarjeta, o la cuenta elegida (por defecto efectivo o BBVA). */
+    /** Cuenta de la que sale un gasto: la tarjeta, o la cuenta elegida (por defecto efectivo o la principal). */
     fun sourceAccountId(e: Expense): String = when (val m = e.method) {
         is PaymentMethod.Tarjeta -> SystemAccounts.forDebt(m.debtId)
         PaymentMethod.Efectivo -> e.accountId ?: Seed.EFECTIVO_ID
-        PaymentMethod.Debito -> e.accountId ?: Seed.BBVA_ID
+        PaymentMethod.Debito -> e.accountId ?: Seed.MAIN_ACCOUNT_ID
     }
 
     fun expense(e: Expense, accounts: Map<String, Account>, categoryName: String?): JournalEntry? {
@@ -30,14 +30,14 @@ object LedgerSync {
 
     fun debtPayment(p: DebtPayment, accounts: Map<String, Account>): JournalEntry? {
         if (p.amount <= 0) return null
-        val from = accounts[p.fromAccountId ?: Seed.BBVA_ID] ?: return null
+        val from = accounts[p.fromAccountId ?: Seed.MAIN_ACCOUNT_ID] ?: return null
         val debt = accounts[SystemAccounts.forDebt(p.debtId)] ?: return null
         return Ledger.payDebt(entryId(p.id), p.date, from, debt, p.amount, p.id)
     }
 
     fun extraIncome(i: ExtraIncome, accounts: Map<String, Account>): JournalEntry? {
         if (i.amount <= 0) return null
-        val to = accounts[i.toAccountId ?: Seed.BBVA_ID] ?: return null
+        val to = accounts[i.toAccountId ?: Seed.MAIN_ACCOUNT_ID] ?: return null
         return Ledger.income(entryId(i.id), i.date, to, SystemAccounts.INGRESO_EXTRA, i.amount, i.note ?: "Ingreso extra", i.id)
     }
 
@@ -51,11 +51,11 @@ object LedgerSync {
         return Ledger.expense(entryId(c.id), c.date, card, SystemAccounts.OTROS, c.amount, c.description, c.id)
     }
 
-    /** Movimientos de cajitas y CDT. "Tu cuenta" es [InvestmentMovement.accountId] (por defecto BBVA). */
+    /** Movimientos de cajitas y CDT. "Tu cuenta" es [InvestmentMovement.accountId] (por defecto la principal). */
     fun investmentMovement(m: InvestmentMovement, accounts: Map<String, Account>): JournalEntry? {
         if (m.amount == 0L) return null
         fun inv(id: String?) = id?.let { accounts[SystemAccounts.forInvestment(it)] }
-        val mine = accounts[m.accountId ?: Seed.BBVA_ID]
+        val mine = accounts[m.accountId ?: Seed.MAIN_ACCOUNT_ID]
         val id = entryId(m.id)
         return when (m.kind) {
             InvestmentMovementKind.APERTURA, InvestmentMovementKind.TRANSFERENCIA -> {
@@ -140,6 +140,13 @@ object LedgerSync {
             }
         }
     }
+
+    /**
+     * Desde cuándo se preguntan los ingresos fijos: desde que se empezó a usar la app o desde los saldos
+     * iniciales, lo que sea primero. Una instalación nueva arranca en cero y no tiene saldos iniciales.
+     */
+    fun trackingStart(createdOn: LocalDate, entries: Collection<JournalEntry>): LocalDate =
+        listOfNotNull(createdOn, ledgerStart(entries)).min()
 
     /** Primer día del libro: la fecha de los saldos iniciales. */
     fun ledgerStart(entries: Collection<JournalEntry>): LocalDate? =

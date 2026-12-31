@@ -89,7 +89,7 @@ fun CategoryChips(categories: List<Category>, selectedId: String?, onSelect: (St
 }
 
 /**
- * Elegir una de tus cuentas (BBVA, Nequi, Nu, efectivo…) con su saldo. Si todavía no hay cuentas,
+ * Elegir una de tus cuentas (bancos, billeteras, efectivo…) con su saldo. Si todavía no hay cuentas,
  * no muestra nada y la app usa la cuenta por defecto.
  */
 @Composable

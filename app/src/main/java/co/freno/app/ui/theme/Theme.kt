@@ -16,7 +16,7 @@ private val DarkColors = darkColorScheme(primary = Color(0xFF81C784))
 
 @Composable
 fun FrenoTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
-    // Colores dinámicos (Material You) en Android 12+, como el Galaxy S25 Ultra.
+    // Colores dinámicos (Material You) en Android 12+.
     val colors = when {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val ctx = LocalContext.current

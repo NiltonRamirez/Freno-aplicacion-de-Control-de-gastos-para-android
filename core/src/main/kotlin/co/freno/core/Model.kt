@@ -121,7 +121,7 @@ data class ExtraIncome(
     /** Fecha en que llegó (ISO yyyy-MM-dd, hora de Bogotá). */
     val date: String,
     val note: String? = null,
-    /** v2: cuenta a la que llegó. Null = BBVA Nómina. */
+    /** v2: cuenta a la que llegó. Null = la cuenta principal. */
     val toAccountId: String? = null,
 )
 
@@ -132,7 +132,7 @@ data class DebtPayment(
     val amount: Long,
     val date: String,
     val extra: Boolean,
-    /** v2: cuenta de la que salió el pago. Null = BBVA Nómina. */
+    /** v2: cuenta de la que salió el pago. Null = la cuenta principal. */
     val fromAccountId: String? = null,
 )
 

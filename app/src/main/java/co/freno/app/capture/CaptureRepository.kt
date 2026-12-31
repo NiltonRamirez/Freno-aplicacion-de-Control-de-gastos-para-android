@@ -39,7 +39,7 @@ data class CaptureUiState(
 
 /**
  * Convierte avisos de bancos en borradores y los borradores aprobados en gastos.
- * Nada se registra sin que Nilton lo apruebe.
+ * Nada se registra sin que el usuario lo apruebe.
  */
 class CaptureRepository(
     private val db: FrenoDatabase,

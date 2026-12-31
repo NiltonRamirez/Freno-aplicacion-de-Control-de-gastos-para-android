@@ -15,7 +15,7 @@ class ReportTest {
 
     private val expenses = listOf(
         gasto("1", 50_000, "gustos", "2026-12-03"),
-        gasto("2", 120_000, "gustos", "2026-12-10", method = PaymentMethod.Tarjeta("visa-oro", 1)),
+        gasto("2", 120_000, "gustos", "2026-12-10", method = PaymentMethod.Tarjeta("tarjeta-b", 1)),
         gasto("3", 30_000, "transporte", "2026-12-11"),
         gasto("4", 200_000, "comida", "2026-12-12"), // categoría fija: no suma al gasto variable
         gasto("5", 80_000, "gustos", "2026-12-13", ExpenseStatus.DESCARTADO),
@@ -28,8 +28,8 @@ class ReportTest {
         InvestmentMovement("m2", InvestmentMovementKind.RENDIMIENTO, null, "c1", 7_900, "2026-12-31"),
     )
 
-    private fun build(debts: List<Debt> = Seed.debts, previous: MonthlyReport? = null) = ReportBuilder.build(
-        dic, "2027-01-01T08:00:00-05:00", false, Seed.MONTHLY_INCOME, Seed.categories, debts, Seed.goals,
+    private fun build(debts: List<Debt> = Sample.debts, previous: MonthlyReport? = null) = ReportBuilder.build(
+        dic, "2027-01-01T08:00:00-05:00", false, Sample.MONTHLY_INCOME, Sample.categories, debts, Sample.goals,
         expenses, listOf(ExtraIncome("i1", 1_000_000, "2026-12-20", "Prima")), listOf(cajita), movements, previous,
     )
 
@@ -37,9 +37,9 @@ class ReportTest {
         val r = build()
         assertEquals("2026-12", r.month)
         assertEquals(1_000_000, r.extraIncome)
-        assertEquals(324_032, r.freeMonth) // −675.968 + 1.000.000
+        assertEquals(485_000, r.freeMonth) // −515.000 + 1.000.000
         assertEquals(200_000, r.variableSpent) // 50.000 + 120.000 + 30.000
-        assertEquals(124_032, r.leftover)
+        assertEquals(285_000, r.leftover)
         assertEquals(400_000, r.totalSpent) // incluye Comida
         assertEquals(120_000, r.cardSpent)
         assertEquals(80_000, r.avoidedAmount)
@@ -50,22 +50,22 @@ class ReportTest {
 
     @Test fun deudasInteresesYPatrimonio() {
         val r = build()
-        assertEquals(39_777_213, r.debtTotal)
+        assertEquals(22_000_000, r.debtTotal)
         assertNull(r.interestPaid) // ninguna tasa cargada
         assertEquals(3, r.debtsWithoutRate)
         assertEquals(7_900, r.interestEarned)
-        assertEquals(1_000_000 - 39_777_213, r.netWorth)
+        assertEquals(1_000_000 - 22_000_000, r.netWorth)
         assertNull(r.netWorthChange)
 
-        val withRate = Seed.debts.map { if (it.id == "visa-oro") it.copy(rateEM = 0.02) else it }
-        assertEquals(110_894, build(withRate).interestPaid) // 5.544.720 · 2 %
+        val withRate = Sample.debts.map { if (it.id == "tarjeta-b") it.copy(rateEM = 0.02) else it }
+        assertEquals(80_000, build(withRate).interestPaid) // 4.000.000 · 2 %
     }
 
     @Test fun comparaConElMesAnterior() {
-        val previous = build().copy(month = "2026-11", debtTotal = 40_000_000, netWorth = -39_500_000)
+        val previous = build().copy(month = "2026-11", debtTotal = 23_000_000, netWorth = -21_500_000)
         val r = build(previous = previous)
-        assertEquals(39_777_213 - 40_000_000, r.debtChange)
-        assertEquals((1_000_000 - 39_777_213) - (-39_500_000), r.netWorthChange)
+        assertEquals(22_000_000 - 23_000_000, r.debtChange)
+        assertEquals((1_000_000 - 22_000_000) - (-21_500_000), r.netWorthChange)
         assertTrue(ReportBuilder.highlights(r).any { "patrimonio neto" in it })
     }
 
@@ -80,7 +80,7 @@ class ReportTest {
         val r = build()
         assertEquals("Diciembre de 2026", ReportBuilder.monthName(r.month))
         val h = ReportBuilder.highlights(r)
-        assertEquals("Te sobraron $ 124.032 del libre del mes.", h[0])
+        assertEquals("Te sobraron $ 285.000 del libre del mes.", h[0])
         assertEquals("Tu mayor gasto fue 🍲 Comida: $ 200.000.", h[1])
         assertEquals("El freno te evitó $ 80.000 en 1 compra.", h[2])
         val titles = ReportBuilder.sections(r).map { it.title }
@@ -90,7 +90,7 @@ class ReportTest {
     @Test fun elReporteViajaEnLaCopia() {
         val b = Backup(
             exportedAt = "2027-01-01",
-            settings = BackupSettings(Seed.MONTHLY_INCOME, 1, 192, createdAt = "2026-12-01"),
+            settings = BackupSettings(Sample.MONTHLY_INCOME, 1, 192, createdAt = "2026-12-01"),
             monthlyReports = listOf(build()),
         )
         assertEquals(b, BackupCodec.decode(BackupCodec.encode(b)))

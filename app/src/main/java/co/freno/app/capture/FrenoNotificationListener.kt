@@ -11,8 +11,8 @@ import co.freno.core.IncomingNotification
 import kotlinx.coroutines.launch
 
 /**
- * Lee los avisos de los bancos y billeteras que Nilton activó en Ajustes y arma borradores de
- * gasto. Android solo lo enciende si Nilton le da a Freno "Acceso a notificaciones". Los textos se
+ * Lee los avisos de los bancos y billeteras que el usuario activó en Ajustes y arma borradores de
+ * gasto. Android solo lo enciende si el usuario le da a Freno "Acceso a notificaciones". Los textos se
  * procesan en el teléfono y no salen de él (la app no tiene permiso de Internet).
  */
 class FrenoNotificationListener : NotificationListenerService() {

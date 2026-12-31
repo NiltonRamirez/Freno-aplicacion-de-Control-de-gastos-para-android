@@ -7,7 +7,7 @@ import kotlin.math.roundToLong
 object Money {
     private val locale: Locale = Locale.forLanguageTag("es-CO")
 
-    /** Formatea pesos enteros como "$ 675.968" (sin decimales). Negativos: "-$ 675.968". */
+    /** Formatea pesos enteros como "$ 515.000" (sin decimales). Negativos: "-$ 515.000". */
     fun format(amount: Long): String {
         val digits = NumberFormat.getIntegerInstance(locale).apply { isGroupingUsed = true }
             .format(kotlin.math.abs(amount))

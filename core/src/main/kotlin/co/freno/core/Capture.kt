@@ -4,7 +4,7 @@ import java.text.Normalizer
 
 // Captura de gastos desde las notificaciones de bancos y billeteras.
 // Todo pasa en el teléfono: Freno lee el aviso, arma un BORRADOR y no registra nada hasta que
-// Nilton lo aprueba. Aquí vive la parte sin Android (lectura de textos, fuentes, duplicados y
+// el usuario lo aprueba. Aquí vive la parte sin Android (lectura de textos, fuentes, duplicados y
 // sugerencias), para poder probarla con JUnit.
 
 /** Lo que interesa de una notificación de otra app. */
@@ -243,11 +243,17 @@ object CaptureSources {
     fun byId(id: String): CaptureSource? = all.firstOrNull { it.id == id }
 
     /** Cuenta de Freno de cada fuente: de ahí sale la plata de una compra con débito. */
-    val accountBySource = mapOf("bbva" to Seed.BBVA_ID, "nequi" to "nequi", "nu" to "nu")
+    val accountBySource = mapOf("bbva" to Seed.MAIN_ACCOUNT_ID, "nequi" to "nequi", "nu" to "nu")
 
     /**
-     * Fuentes activas por defecto la primera vez: las que avisan a Nilton (13 de diciembre de 2026).
-     * BBVA: cuenta de nómina, MC Estándar y Visa Oro. Nu: cuenta y tarjeta de crédito. Nequi: cuenta.
+     * Id para una cuenta nueva llamada como un banco con lector propio ("Nequi", "Nu"), para que sus
+     * avisos se registren en ella. Null si no es uno de esos o si esa cuenta ya existe.
+     */
+    fun accountIdFor(name: String, existing: Set<String>): String? =
+        known.firstOrNull { it.name.equals(name.trim(), ignoreCase = true) }?.let { accountBySource[it.id] }?.takeIf { it !in existing }
+
+    /**
+     * Fuentes activas por defecto la primera vez. Solo leen avisos si se da "Acceso a notificaciones".
      * Las tarjetas se distinguen por sus 4 últimos dígitos (ver [CaptureRules.method]).
      */
     val enabledByDefault = setOf("bbva", "nequi", "nu")
@@ -269,7 +275,7 @@ object CaptureSources {
     }
 }
 
-/** Cómo quiere Nilton tratar cada fuente. */
+/** Cómo quiere el usuario tratar cada fuente. */
 data class CaptureSourceConfig(
     val sourceId: String,
     val enabled: Boolean,
@@ -284,7 +290,7 @@ data class CaptureSourceConfig(
  */
 enum class DraftStatus { PENDIENTE, APROBADO, RECHAZADO, TRASPASO, INGRESO }
 
-/** Un gasto leído de un aviso, esperando que Nilton lo apruebe, lo corrija o lo rechace. */
+/** Un gasto leído de un aviso, esperando que el usuario lo apruebe, lo corrija o lo rechace. */
 data class ExpenseDraft(
     val id: String,
     val sourceId: String,
@@ -437,7 +443,7 @@ object CaptureRules {
     )
 
     /**
-     * Categoría sugerida para un comercio: primero la que Nilton eligió antes para ese comercio;
+     * Categoría sugerida para un comercio: primero la que el usuario eligió antes para ese comercio;
      * si no, una por palabras clave conocidas. Solo devuelve categorías vigentes.
      */
     fun suggestCategory(merchant: String?, learned: Map<String, String>, activeCategoryIds: Set<String>): String? {
